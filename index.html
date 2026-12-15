@@ -226,8 +226,8 @@
             <video id="cameraVideo" autoplay playsinline muted></video>
             <div id="cameraPlaceholder" class="camera-placeholder">
               <div style="font-size:32px;margin-bottom:6px">📸</div>
-              <div style="font-weight:700;color:#e2e8f0;margin-bottom:4px">Nhấn "Bật Camera" để chụp trực tiếp từng vật tư</div>
-              <div style="font-size:12px">Hoặc dùng nút <strong>"Tải ảnh từ máy"</strong> bên dưới • Nhấn phím <strong>[Space]</strong> để chụp nhanh</div>
+              <div style="font-weight:700;color:#e2e8f0;margin-bottom:4px">Nhấn "Bật Cam" để chụp hoặc Kéo thả nhiều ảnh vào đây</div>
+              <div style="font-size:12px">Dùng nút <strong>"🖼️ Chọn Nhiều Ảnh"</strong> bên dưới • Dán <strong>[Ctrl+V]</strong> • Phím <strong>[Space]</strong> chụp nhanh</div>
             </div>
             <!-- LIVE TIMEMARK CAMERA HUD (Real-time ticking clock & construction site info) -->
             <div id="liveTimemarkHud" class="timemark-hud">
@@ -254,13 +254,13 @@
               Lưu vào: <strong style="color:#e2e8f0;font-family:Consolas,monospace">.../0001/anh_01.jpg</strong>
             </div>
             <div class="cam-action-btns">
-              <label class="btn btn-dark btn-sm cam-sub-btn" style="cursor:pointer;margin:0" title="Mở ứng dụng Camera gốc của Điện thoại (Có Flash phần cứng & lấy nét cận cảnh)">
+              <label class="btn btn-dark btn-sm cam-sub-btn" style="cursor:pointer;margin:0;position:relative" title="Mở ứng dụng Camera gốc của Điện thoại (Có Flash phần cứng & lấy nét cận cảnh)">
                 📱 Cam Gốc
-                <input id="fileNativeCamera" type="file" accept="image/*" capture="environment" style="display:none" />
+                <input id="fileNativeCamera" type="file" accept="image/*" capture="environment" class="sr-file-input" />
               </label>
-              <label class="btn btn-dark btn-sm cam-sub-btn" style="cursor:pointer;margin:0" title="Chọn nhiều ảnh có sẵn từ máy">
-                🖼️ Thư Viện
-                <input id="filePhotoUpload" type="file" accept="image/*" multiple style="display:none" />
+              <label class="btn btn-dark btn-sm cam-sub-btn" style="cursor:pointer;margin:0;position:relative;border-color:#38bdf8;color:#bae6fd" title="Chọn nhiều ảnh cùng lúc từ Điện thoại hoặc Máy tính (Hoặc kéo thả / Ctrl+V)">
+                🖼️ Chọn Nhiều Ảnh
+                <input id="filePhotoUpload" type="file" accept="image/*" multiple="multiple" class="sr-file-input" />
               </label>
               <button id="btnAddAndCapture" class="btn btn-warning btn-sm cam-sub-btn" title="Tạo thêm 1 folder vật tư mới và chụp lưu ngay (Phím tắt: Shift + Space)">
                 ➕ Món Mới
@@ -342,11 +342,27 @@
           </p>
         </div>
 
-        <!-- PHOTO GALLERY FOR CURRENT FOLDER -->
-        <div class="section-subtitle">
+        <!-- PHOTO GALLERY FOR CURRENT FOLDER (WITH MULTI-SELECT & DRAG-DROP) -->
+        <div class="section-subtitle" style="flex-wrap:wrap;gap:6px">
           <span id="galleryTitleText">🖼️ Ảnh đã lưu trong folder 0001 (0 ảnh)</span>
-          <span style="font-size:11.5px;color:var(--text-light);font-weight:400">Click ảnh để phóng to • ↻ Xoay ảnh 90° nếu bị ngang</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+            <button type="button" id="btnPickMultiFromGallery" class="btn btn-outline btn-sm" title="Chọn nhiều ảnh từ máy cùng lúc">🖼️ + Chọn nhiều ảnh</button>
+            <button type="button" id="btnSelectAllPhotos" class="btn btn-outline btn-sm" style="display:none" title="Tích chọn hoặc bỏ chọn tất cả ảnh trong folder này">☑️ Chọn tất cả</button>
+          </div>
         </div>
+
+        <!-- MULTI-PHOTO BATCH ACTION BAR (Appears when >=1 photo is checked in gallery) -->
+        <div id="galleryBatchBar" class="gallery-batch-bar" style="display:none">
+          <strong id="gallerySelCountText" style="color:#0369a1;font-size:12.5px">☑️ Đã chọn 0 ảnh</strong>
+          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+            <button type="button" id="btnBatchRotatePhotos" class="btn btn-outline btn-sm">↻ Xoay 90°</button>
+            <button type="button" id="btnBatchDownloadPhotos" class="btn btn-outline btn-sm">⬇️ Tải xuống</button>
+            <button type="button" id="btnBatchMovePhotos" class="btn btn-outline btn-sm">📁➡️ Chuyển sang VT khác</button>
+            <button type="button" id="btnBatchDeletePhotos" class="btn btn-danger-outline btn-sm">🗑️ Xóa ảnh chọn</button>
+            <button type="button" id="btnBatchClearSel" class="btn btn-outline btn-sm">✕ Bỏ chọn</button>
+          </div>
+        </div>
+
         <div id="photoGalleryGrid" class="photo-grid"></div>
       </div>
     </section>
@@ -706,6 +722,79 @@
       <div class="modal-footer">
         <button class="btn btn-outline" data-close-modal="modalMoveItem">Hủy</button>
         <button id="btnConfirmMoveItem" class="btn btn-primary">📦➡️ Chuyển Ngay</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL: MULTI-PHOTO UPLOAD & SMART DISTRIBUTION ======================= -->
+  <div id="modalBatchPhotos" class="modal-backdrop">
+    <div class="modal-box" style="max-width:740px">
+      <div class="modal-header">
+        <span>🖼️ Đã Chọn Nhiều Ảnh Cùng Lúc (<span id="batchPhotoCountBadge">0</span> ảnh)</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0;position:relative" title="Chọn nối thêm ảnh từ thư mục khác vào danh sách này">
+            ➕ Chọn thêm ảnh
+            <input id="fileBatchAppendInput" type="file" accept="image/*" multiple="multiple" class="sr-file-input" />
+          </label>
+          <button type="button" id="btnBatchToggleAllPreview" class="btn btn-outline btn-sm">☑️ Bỏ chọn hết</button>
+          <button class="btn btn-outline btn-sm" data-close-modal="modalBatchPhotos">✕</button>
+        </div>
+      </div>
+      <div class="modal-body">
+        <div style="display:flex;gap:16px;flex-wrap:wrap;padding:8px 10px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:7px;margin-bottom:10px;font-size:12.5px">
+          <label class="check-item" style="font-weight:700">
+            <input type="checkbox" id="chkBatchTimemark" checked />
+            🕒 Đóng dấu Timemark (Công trình, Xe, Vật tư & SL)
+          </label>
+          <label class="check-item">
+            <input type="checkbox" id="chkBatchOrigTime" checked />
+            📅 Giữ giờ chụp gốc của file ảnh
+          </label>
+        </div>
+
+        <div id="batchPhotoPreviewGrid" class="batch-preview-grid"></div>
+
+        <div id="batchImportProgressWrap" style="display:none;margin-top:10px;padding:10px;background:#f0f9ff;border:1px solid #7dd3fc;border-radius:7px">
+          <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:700;color:#0369a1;margin-bottom:5px">
+            <span id="batchImportProgressText">⏳ Đang xử lý ảnh...</span>
+            <span id="batchImportProgressPct">0%</span>
+          </div>
+          <div class="progress-track" style="height:8px;margin:0">
+            <div id="batchImportProgressBar" class="progress-fill" style="width:0%"></div>
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer" style="flex-wrap:wrap;gap:8px;justify-content:space-between">
+        <button class="btn btn-outline" data-close-modal="modalBatchPhotos">Hủy</button>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;flex:1;justify-content:flex-end">
+          <button type="button" id="btnImportOnePerItem" class="btn btn-warning" title="Mỗi ảnh tự động gán vào 1 vật tư kế tiếp (Nếu thiếu folder vật tư sẽ tự tạo thêm 0001, 0002...)">
+            ⚡ Rải mỗi ảnh = 1 Vật tư liên tiếp
+          </button>
+          <button type="button" id="btnImportAllToCurrent" class="btn btn-primary" title="Lưu toàn bộ số ảnh đã tích chọn vào chung thư mục đang mở">
+            📂 Lưu chung vào folder đang mở
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL: MOVE SELECTED GALLERY PHOTOS TO ANOTHER FOLDER ======================= -->
+  <div id="modalMovePhotos" class="modal-backdrop">
+    <div class="modal-box" style="max-width:460px">
+      <div class="modal-header">
+        <span>📁➡️ Chuyển Các Ảnh Đã Chọn Sang Thư Mục Khác</span>
+        <button class="btn btn-outline btn-sm" data-close-modal="modalMovePhotos">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="movePhotosDesc" style="margin:0 0 10px;font-size:13px;color:var(--text-muted)"></p>
+        <div class="field">
+          <label for="selMoveTargetFolder">Chọn Thư Mục Vật Tư Đích (Trong xe/kiện này):</label>
+          <select id="selMoveTargetFolder" class="select"></select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close-modal="modalMovePhotos">Hủy</button>
+        <button type="button" id="btnConfirmMovePhotos" class="btn btn-primary">📁➡️ Chuyển Ảnh Ngay</button>
       </div>
     </div>
   </div>

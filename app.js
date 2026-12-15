@@ -32,7 +32,12 @@
     lbPhotos: [],
     lbIndex: 0,
     gsCurrentResults: [],
-    gsPreviewTarget: null
+    gsPreviewTarget: null,
+    selectedPhotoIndices: new Set(),
+    lastClickedPhotoIdx: -1,
+    _lastGalleryFolderKey: "",
+    batchUploadEntries: [],
+    pendingUploadFiles: null
   };
 
   const $ = (id) => document.getElementById(id);
@@ -666,10 +671,13 @@
       $("itemFormCard").style.display = "none";
       $("overviewInfoCard").style.display = "none";
       $("galleryTitleText").textContent = "🖼️ Ảnh đã lưu (0 ảnh)";
+      if ($("btnSelectAllPhotos")) $("btnSelectAllPhotos").style.display = "none";
+      if ($("galleryBatchBar")) $("galleryBatchBar").style.display = "none";
       $("photoGalleryGrid").innerHTML = `
         <div class="empty-photos" style="padding:28px 16px">
           <div style="font-weight:800;color:#0f172a;margin-bottom:6px">Chưa có chuyến xe / kiện hàng nào</div>
-          <div style="margin-bottom:12px">Nhấn nút <strong>"+ Xe"</strong> ở thanh trên cùng để tạo Công trình (hoặc Ghi chú) và bắt đầu chụp thực nghiệm.</div>
+          <div style="margin-bottom:12px">Nhấn nút <strong>"+ Xe"</strong> ở thanh trên cùng (hoặc chọn nhiều ảnh ngay bên dưới để hệ thống tự nhắc tạo xe).</div>
+          <button type="button" class="btn btn-primary btn-sm" data-pick-multi="1">🖼️ Chọn nhiều ảnh từ máy</button>
         </div>
       `;
       const canvas = $("barcodePreviewCanvas");
@@ -782,16 +790,58 @@
 
   function renderPhotoGallery(photos, prefixName) {
     const grid = $("photoGalleryGrid");
+    const selAllBtn = $("btnSelectAllPhotos");
+    const batchBar = $("galleryBatchBar");
+
+    const folderKey = `${state.currentShipment ? state.currentShipment.id : ""}::${state.selectedId || ""}`;
+    if (state._lastGalleryFolderKey !== folderKey) {
+      state._lastGalleryFolderKey = folderKey;
+      state.selectedPhotoIndices.clear();
+      state.lastClickedPhotoIdx = -1;
+    }
+
     if (!photos || photos.length === 0) {
-      grid.innerHTML = `<div class="empty-photos">Chưa có ảnh trong folder này. Nhấn <strong>CHỤP [Space]</strong>, <strong>➕ Món Mới & Chụp</strong>, <strong>Cam Gốc ĐT</strong> hoặc <strong>Chọn Ảnh</strong>.</div>`;
+      state.selectedPhotoIndices.clear();
+      state.lastClickedPhotoIdx = -1;
+      if (selAllBtn) selAllBtn.style.display = "none";
+      if (batchBar) batchBar.style.display = "none";
+      grid.innerHTML = `
+        <div class="empty-photos">
+          <div style="margin-bottom:8px">Chưa có ảnh trong folder này. Nhấn <strong>CHỤP [Space]</strong>, kéo thả nhiều ảnh vào đây, hoặc bấm nút bên dưới:</div>
+          <button type="button" class="btn btn-primary btn-sm" data-pick-multi="1">🖼️ Chọn nhiều ảnh cùng lúc từ máy</button>
+        </div>
+      `;
       return;
+    }
+
+    // Prune any out-of-bounds indices
+    Array.from(state.selectedPhotoIndices).forEach((i) => {
+      if (i < 0 || i >= photos.length) state.selectedPhotoIndices.delete(i);
+    });
+
+    const selCount = state.selectedPhotoIndices.size;
+    if (selAllBtn) {
+      selAllBtn.style.display = "inline-flex";
+      selAllBtn.textContent = selCount === photos.length
+        ? `☐ Bỏ chọn (${photos.length})`
+        : `☑️ Chọn tất cả (${photos.length})`;
+    }
+    if (batchBar) {
+      if (selCount > 0) {
+        batchBar.style.display = "flex";
+        $("gallerySelCountText").textContent = `☑️ Đã chọn ${selCount} / ${photos.length} ảnh`;
+      } else {
+        batchBar.style.display = "none";
+      }
     }
 
     grid.innerHTML = photos.map((p, idx) => {
       const fname = `${prefixName}_${String(idx + 1).padStart(2, "0")}.jpg`;
       const who = p.capturedBy ? ` • NV: ${p.capturedBy}` : "";
+      const isSelected = state.selectedPhotoIndices.has(idx);
       return `
-        <div class="photo-card">
+        <div class="photo-card ${isSelected ? "selected" : ""}">
+          <button type="button" class="photo-select-chk" data-sel-photo="${idx}" title="Tích chọn nhiều ảnh (Giữ Shift để chọn nhanh 1 dãy)">✓</button>
           <img src="${p.dataUrl}" alt="${fname}" data-zoom-idx="${idx}" data-zoom-name="${fname} (${escapeHtml((p.capturedAt || "") + who)})" />
           <div class="photo-card-meta">
             <span title="Chụp lúc ${escapeHtml((p.capturedAt || "") + who)}">${fname}</span>
@@ -1048,7 +1098,7 @@
     }
   }
 
-  function stampWatermarkAndCompress(sourceEl, srcW, srcH, captureDateObj) {
+  function stampWatermarkAndCompress(sourceEl, srcW, srcH, captureDateObj, targetOverride = null) {
     const MAX_DIM = 1600;
     let w = srcW;
     let h = srcH;
@@ -1064,9 +1114,13 @@
     const ctx = canvas.getContext("2d");
     ctx.drawImage(sourceEl, 0, 0, w, h);
 
-    if ($("chkWatermark") && $("chkWatermark").checked && state.currentShipment) {
+    const shouldStamp = targetOverride && typeof targetOverride.enableWatermark === "boolean"
+      ? targetOverride.enableWatermark
+      : Boolean($("chkWatermark") && $("chkWatermark").checked);
+
+    if (shouldStamp && state.currentShipment) {
       const ship = state.currentShipment;
-      const item = getActiveItem();
+      const item = targetOverride ? (targetOverride.isOverview ? null : targetOverride.item) : getActiveItem();
       const clock = getTimemarkClockParts(captureDateObj || new Date());
 
       // Scale proportional to image dimensions so Timemark always looks crisp
@@ -1160,11 +1214,13 @@
       if (item) {
         const actual = item.actualQty !== undefined && item.actualQty !== "" ? item.actualQty : item.qty;
         const folderName = window.ReportExporter.getItemFolderName(item, ship.folderNaming);
-        const nextIdx = String((item.photos || []).length + 1).padStart(2, "0");
+        const pNum = (targetOverride && targetOverride.nextPhotoNum) ? targetOverride.nextPhotoNum : ((item.photos || []).length + 1);
+        const nextIdx = String(pNum).padStart(2, "0");
         fileRel = `${folderName}/anh_${nextIdx}.jpg`;
         line2 = `Vật tư #${item.folderId} [${item.code}]: ${item.name}   —   SL: ${actual} ${item.unit || "cái"}`;
       } else {
-        const nextOv = String((ship.overviewPhotos || []).length + 1).padStart(2, "0");
+        const ovNum = (targetOverride && targetOverride.nextPhotoNum) ? targetOverride.nextPhotoNum : ((ship.overviewPhotos || []).length + 1);
+        const nextOv = String(ovNum).padStart(2, "0");
         fileRel = `0000_TONG_QUAN_KIEN/kien_${nextOv}.jpg`;
         line2 = `Hạng mục: 0000_TONG_QUAN_KIEN (Ảnh tổng thể xe / kiện hàng)`;
       }
@@ -1322,23 +1378,301 @@
     await saveCapturedDataUrl(dataUrl, ts);
   }
 
+  function extractValidImageFiles(fileList) {
+    return Array.from(fileList || []).filter((f) =>
+      f && ((f.type && f.type.startsWith("image/")) || /\.(jpe?g|png|webp|bmp|gif)$/i.test(f.name || ""))
+    );
+  }
+
+  function cleanupBatchUploadEntries() {
+    (state.batchUploadEntries || []).forEach((ent) => {
+      if (ent && ent.thumbUrl) {
+        try { URL.revokeObjectURL(ent.thumbUrl); } catch (_) {}
+      }
+    });
+    state.batchUploadEntries = [];
+    if ($("batchImportProgressWrap")) $("batchImportProgressWrap").style.display = "none";
+    if ($("btnImportAllToCurrent")) $("btnImportAllToCurrent").disabled = false;
+    if ($("btnImportOnePerItem")) $("btnImportOnePerItem").disabled = false;
+  }
+
+  function closeBatchPhotosModal() {
+    $("modalBatchPhotos").classList.remove("open");
+    cleanupBatchUploadEntries();
+  }
+
+  function refreshBatchPhotosModalUI() {
+    const entries = state.batchUploadEntries || [];
+    const checkedCount = entries.filter((e) => e.checked).length;
+    $("batchPhotoCountBadge").textContent = `${checkedCount}/${entries.length}`;
+
+    const toggleBtn = $("btnBatchToggleAllPreview");
+    if (toggleBtn) {
+      toggleBtn.textContent = checkedCount === entries.length ? "☐ Bỏ chọn hết" : "☑️ Chọn tất cả";
+    }
+
+    const ship = state.currentShipment;
+    const activeItem = getActiveItem();
+    const isExplicitOverview = state.selectedId === OVERVIEW_ID && ((ship && ship.items && ship.items.length > 0) || state.explicitOverviewClick);
+    const curTargetLabel = isExplicitOverview
+      ? "0000_TONG_QUAN_KIEN"
+      : (activeItem ? `folder #${activeItem.folderId}` : "Vật tư #0001");
+
+    const btnAll = $("btnImportAllToCurrent");
+    const btnSpread = $("btnImportOnePerItem");
+    btnAll.disabled = checkedCount === 0;
+    btnSpread.disabled = checkedCount === 0;
+    btnAll.textContent = `📂 Lưu chung ${checkedCount} ảnh vào ${curTargetLabel}`;
+    btnSpread.textContent = `⚡ Rải ${checkedCount} ảnh = ${checkedCount} Vật tư liên tiếp`;
+
+    $("batchPhotoPreviewGrid").innerHTML = entries.map((ent, idx) => `
+      <div class="batch-prev-card ${ent.checked ? "" : "unchecked"}" data-batch-idx="${idx}" title="Chạm để chọn / bỏ chọn ảnh này">
+        <span class="batch-prev-badge">${ent.checked ? "✓ #" + (idx + 1) : "Bỏ qua"}</span>
+        <img src="${ent.thumbUrl}" alt="${escapeHtml(ent.file.name || "Ảnh")}" />
+        <div class="batch-prev-name">${escapeHtml(ent.file.name || ("anh_" + (idx + 1)))}</div>
+      </div>
+    `).join("");
+  }
+
+  function appendFilesToBatchModal(files) {
+    const sorted = files.slice().sort((a, b) =>
+      String(a.name || "").localeCompare(String(b.name || ""), undefined, { numeric: true, sensitivity: "base" })
+    );
+    sorted.forEach((file) => {
+      state.batchUploadEntries.push({
+        file,
+        thumbUrl: URL.createObjectURL(file),
+        checked: true
+      });
+    });
+    refreshBatchPhotosModalUI();
+  }
+
+  function openBatchPhotosModal(files) {
+    cleanupBatchUploadEntries();
+    if ($("chkBatchTimemark")) {
+      $("chkBatchTimemark").checked = !$("chkWatermark") || $("chkWatermark").checked;
+    }
+    appendFilesToBatchModal(files);
+    $("modalBatchPhotos").classList.add("open");
+  }
+
+  async function executeBatchPhotoImport(mode) {
+    if (!checkNotLocked()) return;
+    const ship = state.currentShipment;
+    if (!ship) return;
+
+    const chosen = (state.batchUploadEntries || []).filter((e) => e.checked);
+    if (!chosen.length) {
+      showToast("Chưa có ảnh nào được tích chọn để lưu.", "error");
+      return;
+    }
+
+    const useTimemark = Boolean($("chkBatchTimemark") && $("chkBatchTimemark").checked);
+    const useOrigTime = Boolean($("chkBatchOrigTime") && $("chkBatchOrigTime").checked);
+
+    $("btnImportAllToCurrent").disabled = true;
+    $("btnImportOnePerItem").disabled = true;
+    const progWrap = $("batchImportProgressWrap");
+    const progText = $("batchImportProgressText");
+    const progPct = $("batchImportProgressPct");
+    const progBar = $("batchImportProgressBar");
+    progWrap.style.display = "block";
+
+    ship.items = ship.items || [];
+    const touchedItems = new Set();
+    let touchedOverview = false;
+
+    // Determine starting item index for "one_per_item"
+    let spreadStartIdx = 0;
+    if (mode === "one_per_item") {
+      const curItem = getActiveItem();
+      if (curItem) {
+        const foundIdx = ship.items.findIndex((i) => i.id === curItem.id);
+        spreadStartIdx = foundIdx >= 0 ? foundIdx : 0;
+      } else {
+        // Prefer first unphotographed item if items exist, otherwise 0
+        const firstEmpty = ship.items.findIndex((i) => !i.photos || i.photos.length === 0);
+        spreadStartIdx = firstEmpty >= 0 ? firstEmpty : ship.items.length;
+      }
+    } else {
+      // mode === "all_to_current": if crate is empty (0 items) and user didn't explicitly click 0000_TONG_QUAN_KIEN, create #0001
+      if (state.selectedId === OVERVIEW_ID && ship.items.length === 0 && !state.explicitOverviewClick) {
+        const fid = getNextAvailableFolderId(ship.items);
+        const pref = ship.prefix || "VT";
+        const firstItem = {
+          id: `item_${Date.now()}_${fid}_${Math.random().toString(36).slice(2, 6)}`,
+          folderId: fid,
+          code: `${pref}-${fid}`,
+          name: `Vật tư ${fid}`,
+          spec: "",
+          qty: 1,
+          actualQty: 1,
+          unit: "cái",
+          status: "pending",
+          note: "",
+          driveSynced: false,
+          photos: []
+        };
+        ship.items.push(firstItem);
+        state.selectedId = firstItem.id;
+        state.expandedIds.add(firstItem.id);
+      }
+    }
+
+    let importedCount = 0;
+    let lastTargetItemId = state.selectedId;
+
+    for (let k = 0; k < chosen.length; k++) {
+      const file = chosen[k].file;
+      const pct = Math.round(((k + 1) / chosen.length) * 100);
+      progText.textContent = `⏳ Đang xử lý & đóng dấu ảnh ${k + 1} / ${chosen.length} (${file.name || ""})...`;
+      progPct.textContent = `${pct}%`;
+      progBar.style.width = `${pct}%`;
+
+      if (k % 2 === 0) {
+        await new Promise((r) => setTimeout(r, 0));
+      }
+
+      try {
+        const img = await loadFileAsImage(file);
+        const shotDate = (useOrigTime && file.lastModified) ? new Date(file.lastModified) : new Date();
+        const ts = formatTimestamp(shotDate);
+
+        if (mode === "all_to_current" && state.selectedId === OVERVIEW_ID) {
+          ship.overviewPhotos = ship.overviewPhotos || [];
+          const nextNum = ship.overviewPhotos.length + 1;
+          const dataUrl = stampWatermarkAndCompress(img, img.naturalWidth, img.naturalHeight, shotDate, {
+            item: null,
+            isOverview: true,
+            nextPhotoNum: nextNum,
+            enableWatermark: useTimemark
+          });
+          ship.overviewPhotos.push({
+            dataUrl,
+            capturedAt: ts,
+            capturedBy: state.operatorName || ship.staff || ""
+          });
+          ship.overviewDriveSynced = false;
+          state.expandedIds.add(OVERVIEW_ID);
+          touchedOverview = true;
+          importedCount++;
+        } else {
+          let targetItem = null;
+          if (mode === "one_per_item") {
+            const targetIdx = spreadStartIdx + k;
+            while (ship.items.length <= targetIdx) {
+              const fid = getNextAvailableFolderId(ship.items);
+              const pref = ship.prefix || "VT";
+              ship.items.push({
+                id: `item_${Date.now()}_${fid}_${Math.random().toString(36).slice(2, 6)}`,
+                folderId: fid,
+                code: `${pref}-${fid}`,
+                name: `Vật tư ${fid}`,
+                spec: "",
+                qty: 1,
+                actualQty: 1,
+                unit: "cái",
+                status: "pending",
+                note: "",
+                driveSynced: false,
+                photos: []
+              });
+            }
+            targetItem = ship.items[targetIdx];
+          } else {
+            targetItem = getActiveItem() || ship.items[0];
+          }
+
+          if (targetItem) {
+            targetItem.photos = targetItem.photos || [];
+            const nextNum = targetItem.photos.length + 1;
+            const dataUrl = stampWatermarkAndCompress(img, img.naturalWidth, img.naturalHeight, shotDate, {
+              item: targetItem,
+              isOverview: false,
+              nextPhotoNum: nextNum,
+              enableWatermark: useTimemark
+            });
+            targetItem.photos.push({
+              dataUrl,
+              capturedAt: ts,
+              capturedBy: state.operatorName || ship.staff || ""
+            });
+            targetItem.driveSynced = false;
+            if (targetItem.status === "pending") {
+              const req = Number(targetItem.qty) || 0;
+              const act = targetItem.actualQty !== undefined && targetItem.actualQty !== "" ? Number(targetItem.actualQty) : req;
+              targetItem.status = act < req ? "issue" : "ok";
+            }
+            state.expandedIds.add(targetItem.id);
+            touchedItems.add(targetItem);
+            lastTargetItemId = targetItem.id;
+            importedCount++;
+          }
+        }
+      } catch (err) {
+        console.warn("Bỏ qua file ảnh lỗi:", file && file.name, err);
+      }
+    }
+
+    if (mode === "one_per_item" && lastTargetItemId) {
+      state.selectedId = lastTargetItemId;
+    }
+
+    await persistCurrentShipment(true);
+    playBeep(1060, 120);
+    closeBatchPhotosModal();
+    renderAll();
+
+    if (state.dirHandle) {
+      try {
+        if (touchedOverview) await window.ReportExporter.syncOverviewToDisk(state.dirHandle, ship);
+        for (const it of touchedItems) {
+          await window.ReportExporter.syncSingleItemToDisk(state.dirHandle, ship, it);
+        }
+      } catch (_) {}
+    }
+
+    if (window.GDriveSync && window.GDriveSync.isConfigured()) {
+      if (touchedOverview) window.GDriveSync.enqueueAutoUpload(ship, null);
+      for (const it of touchedItems) {
+        window.GDriveSync.enqueueAutoUpload(ship, it);
+      }
+    }
+
+    showToast(
+      mode === "one_per_item"
+        ? `🎉 Đã nạp & rải đều ${importedCount} ảnh vào ${touchedItems.size} folder vật tư liên tiếp!`
+        : `🎉 Đã nạp cùng lúc ${importedCount} ảnh vào thư mục thành công!`,
+      "success"
+    );
+  }
+
   async function handleUploadedFiles(fileList) {
+    const validFiles = extractValidImageFiles(fileList);
+    if (!validFiles.length) return;
+
     if (!state.currentShipment) {
-      showToast("Hãy tạo Chuyến xe / Công trình đầu tiên trước khi tải ảnh!", "info");
+      state.pendingUploadFiles = validFiles;
+      showToast(`🖼️ Đã giữ ${validFiles.length} ảnh bạn chọn! Hãy nhập tên Công trình / Xe và bấm Lưu để nạp ngay.`, "info");
       $("btnNewShipment").click();
       return;
     }
     if (!checkNotLocked()) return;
-    if (!fileList || !fileList.length) return;
-    for (let i = 0; i < fileList.length; i++) {
-      const file = fileList[i];
-      if (!file.type.startsWith("image/")) continue;
+
+    // Single photo -> fast instant save (0 extra clicks)
+    if (validFiles.length === 1) {
+      const file = validFiles[0];
       const img = await loadFileAsImage(file);
       const nowObj = new Date();
       const ts = formatTimestamp(nowObj);
       const dataUrl = stampWatermarkAndCompress(img, img.naturalWidth, img.naturalHeight, nowObj);
       await saveCapturedDataUrl(dataUrl, ts);
+      return;
     }
+
+    // Multiple photos (2+) -> open smart multi-photo preview & batch assignment modal!
+    openBatchPhotosModal(validFiles);
   }
 
   function loadFileAsImage(file) {
@@ -3059,6 +3393,11 @@
         renderAll();
       }
       $("modalShipment").classList.remove("open");
+      if (state.pendingUploadFiles && state.pendingUploadFiles.length && state.currentShipment) {
+        const queued = state.pendingUploadFiles;
+        state.pendingUploadFiles = null;
+        await handleUploadedFiles(queued);
+      }
     });
 
     $("btnDeleteShipment").addEventListener("click", async () => {
@@ -3147,6 +3486,10 @@
     document.querySelectorAll("[data-close-modal]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const id = btn.getAttribute("data-close-modal");
+        if (id === "modalBatchPhotos") {
+          closeBatchPhotosModal();
+          return;
+        }
         if ($(id)) $(id).classList.remove("open");
       });
     });
@@ -3415,17 +3758,312 @@
     });
 
     $("fileNativeCamera").addEventListener("change", async (e) => {
-      await handleUploadedFiles(e.target.files);
+      const picked = extractValidImageFiles(e.target.files);
       e.target.value = "";
+      if (picked.length) await handleUploadedFiles(picked);
     });
 
     $("filePhotoUpload").addEventListener("change", async (e) => {
-      await handleUploadedFiles(e.target.files);
+      const picked = extractValidImageFiles(e.target.files);
       e.target.value = "";
+      if (picked.length) await handleUploadedFiles(picked);
     });
 
-    // Gallery zoom, 90° Rotate & Delete
+    // Multi-Photo Batch Modal Controls
+    $("fileBatchAppendInput").addEventListener("change", (e) => {
+      const extra = extractValidImageFiles(e.target.files);
+      e.target.value = "";
+      if (extra.length) {
+        appendFilesToBatchModal(extra);
+        showToast(`➕ Đã nối thêm ${extra.length} ảnh (Tổng: ${state.batchUploadEntries.length} ảnh)`, "info");
+      }
+    });
+
+    $("btnBatchToggleAllPreview").addEventListener("click", () => {
+      const entries = state.batchUploadEntries || [];
+      const allChecked = entries.every((e) => e.checked);
+      entries.forEach((e) => { e.checked = !allChecked; });
+      refreshBatchPhotosModalUI();
+    });
+
+    $("batchPhotoPreviewGrid").addEventListener("click", (e) => {
+      const card = e.target.closest("[data-batch-idx]");
+      if (!card) return;
+      const idx = parseInt(card.getAttribute("data-batch-idx"), 10);
+      if (state.batchUploadEntries[idx]) {
+        state.batchUploadEntries[idx].checked = !state.batchUploadEntries[idx].checked;
+        refreshBatchPhotosModalUI();
+      }
+    });
+
+    $("btnImportAllToCurrent").addEventListener("click", () => executeBatchPhotoImport("all_to_current"));
+    $("btnImportOnePerItem").addEventListener("click", () => executeBatchPhotoImport("one_per_item"));
+
+    // Trigger multi-photo picker from Gallery header & empty state
+    $("btnPickMultiFromGallery").addEventListener("click", () => {
+      $("filePhotoUpload").click();
+    });
+
+    // Drag & Drop multiple photos directly onto Camera Viewport or Photo Gallery Grid
+    [$("cameraViewport"), $("photoGalleryGrid")].forEach((zone) => {
+      if (!zone) return;
+      ["dragenter", "dragover"].forEach((evName) => {
+        zone.addEventListener(evName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          zone.classList.add("drag-over-zone");
+        });
+      });
+      ["dragleave", "drop"].forEach((evName) => {
+        zone.addEventListener(evName, (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          zone.classList.remove("drag-over-zone");
+        });
+      });
+      zone.addEventListener("drop", async (e) => {
+        const files = extractValidImageFiles(e.dataTransfer && e.dataTransfer.files);
+        if (files.length) await handleUploadedFiles(files);
+      });
+    });
+
+    // Global Ctrl+V Paste Multiple Images directly into workspace (when Global Search isn't open)
+    document.addEventListener("paste", async (e) => {
+      if ($("modalGlobalSearch").classList.contains("open")) return;
+      const tag = (document.activeElement && document.activeElement.tagName) || "";
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      const clipItems = e.clipboardData && e.clipboardData.items;
+      if (!clipItems) return;
+      const imgFiles = [];
+      for (let i = 0; i < clipItems.length; i++) {
+        if (clipItems[i].type && clipItems[i].type.startsWith("image/")) {
+          const f = clipItems[i].getAsFile();
+          if (f) imgFiles.push(f);
+        }
+      }
+      if (imgFiles.length > 0) {
+        e.preventDefault();
+        if ($("modalBatchPhotos").classList.contains("open")) {
+          appendFilesToBatchModal(imgFiles);
+          showToast(`📋 Đã dán thêm ${imgFiles.length} ảnh vào danh sách!`, "info");
+        } else {
+          await handleUploadedFiles(imgFiles);
+        }
+      }
+    });
+
+    function getActivePhotoArrayInfo() {
+      const ship = state.currentShipment;
+      if (!ship) return null;
+      if (state.selectedId === OVERVIEW_ID) {
+        ship.overviewPhotos = ship.overviewPhotos || [];
+        return { list: ship.overviewPhotos, prefix: "kien", isOverview: true, item: null };
+      }
+      const item = getActiveItem();
+      if (!item) return null;
+      item.photos = item.photos || [];
+      return { list: item.photos, prefix: "anh", isOverview: false, item };
+    }
+
+    // Gallery Multi-Select Controls (Select All / Clear / Batch Rotate / Batch Download / Batch Move / Batch Delete)
+    $("btnSelectAllPhotos").addEventListener("click", () => {
+      const info = getActivePhotoArrayInfo();
+      if (!info || !info.list.length) return;
+      if (state.selectedPhotoIndices.size === info.list.length) {
+        state.selectedPhotoIndices.clear();
+      } else {
+        for (let i = 0; i < info.list.length; i++) state.selectedPhotoIndices.add(i);
+      }
+      renderPhotoGallery(info.list, info.prefix);
+    });
+
+    $("btnBatchClearSel").addEventListener("click", () => {
+      const info = getActivePhotoArrayInfo();
+      state.selectedPhotoIndices.clear();
+      if (info) renderPhotoGallery(info.list, info.prefix);
+    });
+
+    $("btnBatchRotatePhotos").addEventListener("click", async () => {
+      if (!checkNotLocked()) return;
+      const info = getActivePhotoArrayInfo();
+      if (!info || !state.selectedPhotoIndices.size) return;
+      const indices = Array.from(state.selectedPhotoIndices).sort((a, b) => a - b);
+      for (const idx of indices) {
+        if (info.list[idx]) {
+          info.list[idx].dataUrl = await rotatePhoto90(info.list[idx].dataUrl);
+        }
+      }
+      if (info.isOverview) state.currentShipment.overviewDriveSynced = false;
+      else info.item.driveSynced = false;
+      await persistCurrentShipment(true);
+      renderAll();
+      showToast(`↻ Đã xoay 90° cùng lúc ${indices.length} ảnh đã chọn!`, "success");
+    });
+
+    $("btnBatchDownloadPhotos").addEventListener("click", () => {
+      const ship = state.currentShipment;
+      const info = getActivePhotoArrayInfo();
+      if (!ship || !info || !state.selectedPhotoIndices.size) return;
+      const safeShip = window.ReportExporter.sanitizeWinName(ship.code, "KIEN");
+      const folderTag = info.isOverview
+        ? "0000_TONG_QUAN"
+        : `${info.item.folderId}_${window.ReportExporter.sanitizeWinName(info.item.code, "VT")}`;
+      const indices = Array.from(state.selectedPhotoIndices).sort((a, b) => a - b);
+      indices.forEach((idx, order) => {
+        const p = info.list[idx];
+        if (!p) return;
+        setTimeout(() => {
+          const a = document.createElement("a");
+          a.href = p.dataUrl;
+          a.download = `${safeShip}_${folderTag}_${info.prefix}_${String(idx + 1).padStart(2, "0")}.jpg`;
+          a.click();
+        }, order * 85);
+      });
+      showToast(`⬇️ Đang tải xuống ${indices.length} ảnh đã chọn...`, "success");
+    });
+
+    $("btnBatchDeletePhotos").addEventListener("click", async () => {
+      if (!checkNotLocked()) return;
+      const info = getActivePhotoArrayInfo();
+      if (!info || !state.selectedPhotoIndices.size) return;
+      const count = state.selectedPhotoIndices.size;
+      if (!confirm(`🗑️ Xóa cùng lúc ${count} ảnh đã chọn khỏi thư mục này?`)) return;
+      const descIndices = Array.from(state.selectedPhotoIndices).sort((a, b) => b - a);
+      descIndices.forEach((idx) => {
+        if (idx >= 0 && idx < info.list.length) info.list.splice(idx, 1);
+      });
+      state.selectedPhotoIndices.clear();
+      if (info.isOverview) state.currentShipment.overviewDriveSynced = false;
+      else info.item.driveSynced = false;
+      await persistCurrentShipment(true);
+      renderAll();
+      showToast(`🗑️ Đã xóa ${count} ảnh đã chọn!`, "info");
+    });
+
+    $("btnBatchMovePhotos").addEventListener("click", () => {
+      if (!checkNotLocked()) return;
+      const ship = state.currentShipment;
+      const info = getActivePhotoArrayInfo();
+      if (!ship || !info || !state.selectedPhotoIndices.size) return;
+
+      const count = state.selectedPhotoIndices.size;
+      const srcName = info.isOverview ? "0000_TONG_QUAN_KIEN" : `#${info.item.folderId} (${info.item.name})`;
+      $("movePhotosDesc").innerHTML = `Chuyển <strong>${count} ảnh</strong> đang chọn từ <strong>${escapeHtml(srcName)}</strong> sang thư mục:`;
+
+      const nextFid = getNextAvailableFolderId(ship.items || []);
+      let optsHtml = `<option value="__NEW_ITEM__">➕ Tạo mới Vật tư #${escapeHtml(nextFid)} và chuyển ${count} ảnh vào</option>`;
+      if (!info.isOverview) {
+        optsHtml += `<option value="${OVERVIEW_ID}">📦 0000_TONG_QUAN_KIEN (${(ship.overviewPhotos || []).length} ảnh)</option>`;
+      }
+      (ship.items || []).forEach((it) => {
+        if (!info.isOverview && info.item && it.id === info.item.id) return;
+        optsHtml += `<option value="${it.id}">📁 #${escapeHtml(it.folderId)} — ${escapeHtml(it.name)} (${(it.photos || []).length} ảnh)</option>`;
+      });
+
+      $("selMoveTargetFolder").innerHTML = optsHtml;
+      $("modalMovePhotos").classList.add("open");
+    });
+
+    $("btnConfirmMovePhotos").addEventListener("click", async () => {
+      if (!checkNotLocked()) return;
+      const ship = state.currentShipment;
+      const info = getActivePhotoArrayInfo();
+      if (!ship || !info || !state.selectedPhotoIndices.size) return;
+
+      const targetVal = $("selMoveTargetFolder").value;
+      if (!targetVal) return;
+
+      const ascIndices = Array.from(state.selectedPhotoIndices).sort((a, b) => a - b);
+      const movingPhotos = ascIndices.map((idx) => info.list[idx]).filter(Boolean);
+      if (!movingPhotos.length) return;
+
+      let destLabel = "";
+      if (targetVal === OVERVIEW_ID) {
+        ship.overviewPhotos = (ship.overviewPhotos || []).concat(movingPhotos);
+        ship.overviewDriveSynced = false;
+        state.expandedIds.add(OVERVIEW_ID);
+        destLabel = "0000_TONG_QUAN_KIEN";
+      } else {
+        let destItem = null;
+        if (targetVal === "__NEW_ITEM__") {
+          ship.items = ship.items || [];
+          const fid = getNextAvailableFolderId(ship.items);
+          const pref = ship.prefix || "VT";
+          destItem = {
+            id: `item_${Date.now()}_${fid}_${Math.random().toString(36).slice(2, 6)}`,
+            folderId: fid,
+            code: `${pref}-${fid}`,
+            name: `Vật tư ${fid}`,
+            spec: "",
+            qty: 1,
+            actualQty: 1,
+            unit: "cái",
+            status: "ok",
+            note: "",
+            driveSynced: false,
+            photos: []
+          };
+          ship.items.push(destItem);
+        } else {
+          destItem = (ship.items || []).find((it) => it.id === targetVal);
+        }
+        if (!destItem) return;
+        destItem.photos = (destItem.photos || []).concat(movingPhotos);
+        destItem.driveSynced = false;
+        if (destItem.status === "pending") {
+          const req = Number(destItem.qty) || 0;
+          const act = destItem.actualQty !== undefined && destItem.actualQty !== "" ? Number(destItem.actualQty) : req;
+          destItem.status = act < req ? "issue" : "ok";
+        }
+        state.expandedIds.add(destItem.id);
+        destLabel = `#${destItem.folderId}`;
+      }
+
+      // Remove from source in descending index order
+      ascIndices.slice().reverse().forEach((idx) => {
+        if (idx >= 0 && idx < info.list.length) info.list.splice(idx, 1);
+      });
+      if (info.isOverview) ship.overviewDriveSynced = false;
+      else if (info.item) info.item.driveSynced = false;
+
+      state.selectedPhotoIndices.clear();
+      $("modalMovePhotos").classList.remove("open");
+      await persistCurrentShipment(true);
+      renderAll();
+      showToast(`📁➡️ Đã chuyển ${movingPhotos.length} ảnh sang ${destLabel}!`, "success");
+    });
+
+    // Gallery zoom, Multi-Select Checkbox, 90° Rotate & Delete
     $("photoGalleryGrid").addEventListener("click", async (e) => {
+      if (e.target.closest("[data-pick-multi]")) {
+        $("filePhotoUpload").click();
+        return;
+      }
+
+      const selBtn = e.target.closest("[data-sel-photo]");
+      if (selBtn) {
+        e.stopPropagation();
+        const info = getActivePhotoArrayInfo();
+        if (!info) return;
+        const idx = parseInt(selBtn.getAttribute("data-sel-photo"), 10);
+        const willSelect = !state.selectedPhotoIndices.has(idx);
+
+        if (e.shiftKey && state.lastClickedPhotoIdx >= 0 && state.lastClickedPhotoIdx < info.list.length) {
+          const lo = Math.min(state.lastClickedPhotoIdx, idx);
+          const hi = Math.max(state.lastClickedPhotoIdx, idx);
+          for (let k = lo; k <= hi; k++) {
+            if (willSelect) state.selectedPhotoIndices.add(k);
+            else state.selectedPhotoIndices.delete(k);
+          }
+        } else {
+          if (willSelect) state.selectedPhotoIndices.add(idx);
+          else state.selectedPhotoIndices.delete(idx);
+        }
+        state.lastClickedPhotoIdx = idx;
+        renderPhotoGallery(info.list, info.prefix);
+        return;
+      }
+
       const rotBtn = e.target.closest("[data-rot-photo]");
       if (rotBtn) {
         if (!checkNotLocked()) return;
@@ -3694,6 +4332,8 @@
         $("modalCrateManager").classList.remove("open");
         $("modalQuickTable").classList.remove("open");
         $("modalMoveItem").classList.remove("open");
+        $("modalMovePhotos").classList.remove("open");
+        if ($("modalBatchPhotos").classList.contains("open")) closeBatchPhotosModal();
         $("modalGlobalSearch").classList.remove("open");
         return;
       }
