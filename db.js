@@ -25,6 +25,30 @@
     });
   }
 
+  function computeItemSyncSignature(shipment, item) {
+    if (!item) return "";
+    const photos = item.photos || [];
+    const pSig = photos.map((p) => `${(p.dataUrl || "").length}:${p.capturedAt || ""}`).join(",");
+    const naming = (shipment && shipment.folderNaming) || "id_only";
+    return `v2|${naming}|${item.folderId || ""}|${item.code || ""}|${item.name || ""}|${item.spec || ""}|${item.qty ?? ""}|${item.actualQty ?? ""}|${item.unit || ""}|${item.status || ""}|${item.note || ""}|${photos.length}|${pSig}`;
+  }
+
+  function isItemSynced(shipment, item) {
+    if (!item || item.driveSynced !== true || !item.driveSyncedSig) return false;
+    return item.driveSyncedSig === computeItemSyncSignature(shipment, item);
+  }
+
+  function computeOverviewSyncSignature(shipment) {
+    const photos = (shipment && shipment.overviewPhotos) || [];
+    const pSig = photos.map((p) => `${(p.dataUrl || "").length}:${p.capturedAt || ""}`).join(",");
+    return `ov2|${photos.length}|${pSig}`;
+  }
+
+  function isOverviewSynced(shipment) {
+    if (!shipment || shipment.overviewDriveSynced !== true || !shipment.overviewDriveSyncedSig) return false;
+    return shipment.overviewDriveSyncedSig === computeOverviewSyncSignature(shipment);
+  }
+
   function extractSummary(s) {
     const items = s.items || [];
     let photographedCount = 0;
@@ -32,15 +56,21 @@
     let issueCount = 0;
     let dirtyCount = 0;
     let totalQty = 0;
+    let totalPhotoFiles = (s.overviewPhotos && s.overviewPhotos.length) || 0;
     const itemIndex = [];
+
+    if (totalPhotoFiles > 0 && !isOverviewSynced(s)) {
+      dirtyCount++;
+    }
 
     for (let i = 0; i < items.length; i++) {
       const it = items[i];
       const pCount = (it.photos && it.photos.length) || 0;
+      totalPhotoFiles += pCount;
       if (pCount > 0) photographedCount++;
       if (it.status === "ok") okCount++;
       if (it.status === "issue") issueCount++;
-      if (it.driveSynced !== true) dirtyCount++;
+      if (!isItemSynced(s, it)) dirtyCount++;
       const q = (it.actualQty !== undefined && it.actualQty !== "") ? Number(it.actualQty) : (Number(it.qty) || 0);
       if (Number.isFinite(q)) totalQty += q;
 
@@ -89,6 +119,7 @@
       lastDriveSyncAt: s.lastDriveSyncAt || 0,
       updatedAt: s.updatedAt || 0,
       overviewPhotoCount: (s.overviewPhotos && s.overviewPhotos.length) || 0,
+      totalPhotoFiles,
       itemCount: items.length,
       photographedCount,
       okCount,
@@ -182,6 +213,10 @@
   }
 
   window.StorageDB = {
+    computeItemSyncSignature,
+    isItemSynced,
+    computeOverviewSyncSignature,
+    isOverviewSynced,
     extractSummary,
     getAllShipmentSummaries,
     getShipmentById,

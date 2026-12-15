@@ -292,11 +292,22 @@
     return files;
   }
 
+  function queueTaskKey(key, shipmentId, itemIdOrNull) {
+    const existingIdx = uploadQueue.findIndex((q) => q.key === key);
+    if (existingIdx >= 0) {
+      uploadQueue[existingIdx] = { key, shipmentId, itemId: itemIdOrNull, retries: 0 };
+    } else {
+      uploadQueue.push({ key, shipmentId, itemId: itemIdOrNull, retries: 0 });
+    }
+  }
+
   async function uploadSingleItem(shipment, item) {
     const batchName = window.ReportExporter.getBatchFolderName(shipment);
     const shipRootName = window.ReportExporter.getShipmentRootName(shipment);
     const subFolderName = window.ReportExporter.getItemFolderName(item, shipment.folderNaming);
+    const snapSig = window.StorageDB.computeItemSyncSignature(shipment, item);
     const files = await buildItemFilesPayload(shipment, item);
+    const sheetItemSnap = buildSheetItemRow(shipment, item);
 
     const resp = await postToBridge({
       action: "upload_batch",
@@ -307,7 +318,7 @@
       files,
       rootBarcodeFile: buildVehicleMasterBarcodeFile(shipment),
       sheetMeta: buildSheetMeta(shipment),
-      sheetItem: buildSheetItemRow(shipment, item)
+      sheetItem: sheetItemSnap
     });
 
     if (resp.shipmentFolderId) {
@@ -317,11 +328,20 @@
     if (resp.targetFolderUrl) {
       item.driveItemFolderUrl = resp.targetFolderUrl;
     }
-    item.driveSynced = true;
+
+    item.driveSyncedSig = snapSig;
+    const nowSig = window.StorageDB.computeItemSyncSignature(shipment, item);
+    item.driveSynced = (nowSig === snapSig);
+
+    // If user snapped/added more photos (anh_02, anh_03...) while anh_01 was uploading, immediately queue follow-up!
+    if (nowSig !== snapSig) {
+      queueTaskKey(`${shipment.id}::${item.id}`, shipment.id, item.id);
+    }
     return resp;
   }
 
   async function uploadOverview(shipment) {
+    const snapOvSig = window.StorageDB.computeOverviewSyncSignature(shipment);
     const files = buildOverviewFilesPayload(shipment);
     if (!files.length) return null;
     const batchName = window.ReportExporter.getBatchFolderName(shipment);
@@ -340,21 +360,55 @@
       shipment.driveShipmentFolderId = resp.shipmentFolderId;
       shipment.driveShipmentFolderUrl = resp.shipmentFolderUrl;
     }
-    shipment.overviewDriveSynced = true;
+    shipment.overviewDriveSyncedSig = snapOvSig;
+    const nowOvSig = window.StorageDB.computeOverviewSyncSignature(shipment);
+    shipment.overviewDriveSynced = (nowOvSig === snapOvSig);
+    if (nowOvSig !== snapOvSig) {
+      queueTaskKey(`${shipment.id}::__OVERVIEW__`, shipment.id, null);
+    }
     return resp;
+  }
+
+  async function flushShipmentRootManifestToDrive(shipment) {
+    if (!shipment || !shipment.driveShipmentFolderId) return;
+    shipment.lastDriveSyncAt = Date.now();
+    const allItems = shipment.items || [];
+    const rootFiles = [
+      buildVehicleMasterBarcodeFile(shipment),
+      {
+        name: "BANG_KE_XUAT_HANG.csv",
+        mimeType: "text/csv;charset=utf-8",
+        text: window.ReportExporter.buildPackingListCSV(shipment)
+      },
+      {
+        name: "BIEN_BAN_BAN_GIAO.html",
+        mimeType: "text/html;charset=utf-8",
+        text: window.ReportExporter.buildHandoverHTML(shipment)
+      },
+      {
+        name: "du_lieu_kien_hang.json",
+        mimeType: "application/json;charset=utf-8",
+        text: JSON.stringify(shipment, null, 2)
+      }
+    ];
+    const allSheetItems = allItems.map((it) => buildSheetItemRow(shipment, it));
+    await postToBridge({
+      action: "upload_batch",
+      shipmentFolderId: shipment.driveShipmentFolderId,
+      subFolderName: "",
+      files: rootFiles,
+      sheetMeta: buildSheetMeta(shipment),
+      sheetAllItems: allSheetItems
+    });
+    if (window.StorageDB) {
+      await window.StorageDB.saveShipment(shipment);
+    }
   }
 
   function enqueueAutoUpload(shipment, targetItemOrNull) {
     if (!isConfigured() || !config.autoUpload) return;
     const key = targetItemOrNull ? `${shipment.id}::${targetItemOrNull.id}` : `${shipment.id}::__OVERVIEW__`;
-
-    const existingIdx = uploadQueue.findIndex((q) => q.key === key);
-    if (existingIdx >= 0) {
-      uploadQueue[existingIdx] = { key, shipmentId: shipment.id, itemId: targetItemOrNull ? targetItemOrNull.id : null, retries: 0 };
-    } else {
-      uploadQueue.push({ key, shipmentId: shipment.id, itemId: targetItemOrNull ? targetItemOrNull.id : null, retries: 0 });
-    }
-
+    queueTaskKey(key, shipment.id, targetItemOrNull ? targetItemOrNull.id : null);
     processQueue();
   }
 
@@ -365,25 +419,27 @@
       return;
     }
     isProcessingQueue = true;
+    const touchedShipmentIds = new Set();
 
     while (uploadQueue.length > 0) {
-      const task = uploadQueue[0];
+      // Shift BEFORE awaiting network call so any new photos taken during upload enqueue a fresh follow-up task!
+      const task = uploadQueue.shift();
       const ship = window.AppCurrentShipmentGetter && window.AppCurrentShipmentGetter(task.shipmentId)
         ? window.AppCurrentShipmentGetter(task.shipmentId)
         : (await window.StorageDB.getShipmentById(task.shipmentId));
 
       if (!ship) {
-        uploadQueue.shift();
         continue;
       }
 
       const item = task.itemId ? (ship.items || []).find((i) => i.id === task.itemId) : null;
-      const label = item ? `#${item.folderId}` : "0000_TONG_QUAN";
+      const pLen = item ? ((item.photos && item.photos.length) || 0) : ((ship.overviewPhotos && ship.overviewPhotos.length) || 0);
+      const label = item ? `#${item.folderId} (${pLen} ảnh)` : `0000_TONG_QUAN (${pLen} ảnh)`;
 
       emitStatus({
         state: "uploading",
         text: `Drive+Sheet (${label})...`,
-        remaining: uploadQueue.length - 1
+        remaining: uploadQueue.length
       });
 
       try {
@@ -392,13 +448,28 @@
         } else {
           await uploadOverview(ship);
         }
-        uploadQueue.shift();
+        touchedShipmentIds.add(ship.id);
         if (window.StorageDB) {
           await window.StorageDB.saveShipment(ship);
         }
         if (typeof itemSyncedCallback === "function") {
           itemSyncedCallback(ship.id, item ? item.id : null);
         }
+
+        // Once all item uploads finish, flush updated du_lieu_kien_hang.json + CSV + HTML + Sheet reconciliation!
+        if (uploadQueue.length === 0 && touchedShipmentIds.size > 0) {
+          const idsToFlush = Array.from(touchedShipmentIds);
+          touchedShipmentIds.clear();
+          for (const sid of idsToFlush) {
+            const latestShip = (window.AppCurrentShipmentGetter && window.AppCurrentShipmentGetter(sid))
+              || (await window.StorageDB.getShipmentById(sid));
+            if (latestShip && latestShip.driveShipmentFolderId) {
+              emitStatus({ state: "uploading", text: "Cập nhật hồ sơ & Sheet..." });
+              await flushShipmentRootManifestToDrive(latestShip);
+            }
+          }
+        }
+
         emitStatus({
           state: "connected",
           text: uploadQueue.length > 0 ? `Còn ${uploadQueue.length}...` : `Đã lưu ${label} ✓`,
@@ -406,8 +477,8 @@
         });
       } catch (err) {
         task.retries = (task.retries || 0) + 1;
-        if (task.retries >= 3) {
-          uploadQueue.shift();
+        if (task.retries < 3) {
+          uploadQueue.unshift(task);
         }
         emitStatus({
           state: "error",
@@ -445,15 +516,16 @@
     const allItems = shipment.items || [];
     const itemsToSync = forceAll
       ? allItems
-      : allItems.filter((it) => it.driveSynced !== true);
+      : allItems.filter((it) => !window.StorageDB.isItemSynced(shipment, it));
 
-    const needOverview = forceAll || !shipment.overviewDriveSynced;
+    const needOverview = forceAll || !window.StorageDB.isOverviewSynced(shipment);
     const totalSteps = itemsToSync.length + (needOverview ? 1 : 0) + 1;
     let step = 0;
 
     if (needOverview) {
       step++;
       if (onProgress) onProgress(step, totalSteps, "0000_TONG_QUAN_KIEN");
+      const snapOvSig = window.StorageDB.computeOverviewSyncSignature(shipment);
       const ovFiles = buildOverviewFilesPayload(shipment);
       await postToBridge({
         action: "upload_batch",
@@ -465,15 +537,17 @@
           text: "Thư mục lưu ảnh tổng quan xe / kiện hàng.\r\n"
         }]
       });
-      shipment.overviewDriveSynced = true;
+      shipment.overviewDriveSyncedSig = snapOvSig;
+      shipment.overviewDriveSynced = (window.StorageDB.computeOverviewSyncSignature(shipment) === snapOvSig);
     }
 
     for (let i = 0; i < itemsToSync.length; i++) {
       const item = itemsToSync[i];
       const subName = window.ReportExporter.getItemFolderName(item, shipment.folderNaming);
       step++;
-      if (onProgress) onProgress(step, totalSteps, subName);
+      if (onProgress) onProgress(step, totalSteps, `${subName} (${(item.photos || []).length} ảnh)`);
 
+      const snapSig = window.StorageDB.computeItemSyncSignature(shipment, item);
       const files = await buildItemFilesPayload(shipment, item);
       const itemResp = await postToBridge({
         action: "upload_batch",
@@ -485,7 +559,8 @@
       if (itemResp.targetFolderUrl) {
         item.driveItemFolderUrl = itemResp.targetFolderUrl;
       }
-      item.driveSynced = true;
+      item.driveSyncedSig = snapSig;
+      item.driveSynced = (window.StorageDB.computeItemSyncSignature(shipment, item) === snapSig);
     }
 
     step++;
@@ -572,7 +647,11 @@
     if (!resp.shipmentJson) throw new Error("File dữ liệu kiện hàng rỗng.");
     const ship = JSON.parse(resp.shipmentJson);
     if (!ship || !ship.code) throw new Error("Dữ liệu kiện hàng không hợp lệ.");
-    (ship.items || []).forEach((it) => { it.driveSynced = true; });
+    (ship.items || []).forEach((it) => {
+      it.driveSyncedSig = window.StorageDB.computeItemSyncSignature(ship, it);
+      it.driveSynced = true;
+    });
+    ship.overviewDriveSyncedSig = window.StorageDB.computeOverviewSyncSignature(ship);
     ship.overviewDriveSynced = true;
     return ship;
   }

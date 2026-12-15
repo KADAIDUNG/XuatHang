@@ -621,10 +621,11 @@
               }
               childrenHtml += `<div class="tree-file">📄 thong_tin_${escapeHtml(item.folderId)}.txt</div>`;
 
+              const isTrulySynced = window.StorageDB.isItemSynced(ship, item);
               const syncIcon = driveConfigured
-                ? (item.driveSynced
-                    ? `<span title="Đã đồng bộ lên Google Drive" style="color:#16a34a;font-size:11px;font-weight:800">☁️✓</span>`
-                    : `<span title="Chưa đồng bộ bản mới nhất lên Drive" style="color:#d97706;font-size:11px;font-weight:800">☁️•</span>`)
+                ? (isTrulySynced
+                    ? `<span title="Đã đồng bộ đủ ${itemPhotoCnt} ảnh lên Google Drive" style="color:#16a34a;font-size:11px;font-weight:800">☁️✓</span>`
+                    : `<span title="Còn ảnh mới chưa đồng bộ lên Google Drive" style="color:#d97706;font-size:11px;font-weight:800">☁️•</span>`)
                 : "";
 
               html += `
@@ -2339,6 +2340,17 @@
           if (shouldPull) {
             refreshDrivePillUI({ state: "uploading", text: `Tải ${rc.folderName}...` });
             const pulledShip = await window.GDriveSync.pullRemoteCrate(rc.jsonFileId);
+            const remotePhotoTotal = ((pulledShip.overviewPhotos && pulledShip.overviewPhotos.length) || 0) +
+              (pulledShip.items || []).reduce((acc, it) => acc + ((it.photos && it.photos.length) || 0), 0);
+
+            // Safety guard: NEVER overwrite a local crate if local has more photos or items than remote JSON!
+            if (matchedLocal && (
+              (matchedLocal.totalPhotoFiles || 0) > remotePhotoTotal ||
+              (matchedLocal.itemCount || 0) > ((pulledShip.items && pulledShip.items.length) || 0)
+            )) {
+              continue;
+            }
+
             if (!pulledShip.driveShipmentFolderId && rc.folderId) pulledShip.driveShipmentFolderId = rc.folderId;
             if (!pulledShip.driveShipmentFolderUrl && rc.folderUrl) pulledShip.driveShipmentFolderUrl = rc.folderUrl;
             const sum = await window.StorageDB.saveShipment(pulledShip);
@@ -4046,7 +4058,10 @@
         return;
       }
 
-      const forceAll = Boolean(e.shiftKey);
+      const hasDirty = (state.currentShipment.items || []).some((it) => !window.StorageDB.isItemSynced(state.currentShipment, it))
+        || !window.StorageDB.isOverviewSynced(state.currentShipment);
+      // If user manually taps "Lưu Drive+Sheet" when everything looks synced locally, force-verify all items to heal any missing files on Drive!
+      const forceAll = Boolean(e.shiftKey) || !hasDirty;
       const btn = $("btnSyncDriveNow");
       const origText = btn.textContent;
       btn.disabled = true;
