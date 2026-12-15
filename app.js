@@ -37,7 +37,9 @@
     lastClickedPhotoIdx: -1,
     _lastGalleryFolderKey: "",
     batchUploadEntries: [],
-    pendingUploadFiles: null
+    pendingUploadFiles: null,
+    lastScannedShipment: null,
+    lastScannedRawText: ""
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1037,6 +1039,220 @@
     }
   }
 
+  function pickBestDetectedBarcode(codes) {
+    if (!codes || !codes.length) return "";
+    const qr = codes.find((c) => c && String(c.format || "").toLowerCase().includes("qr") && String(c.rawValue || "").trim());
+    if (qr) return String(qr.rawValue).trim();
+    const sorted = codes
+      .map((c) => String((c && c.rawValue) || "").trim())
+      .filter(Boolean)
+      .sort((a, b) => b.length - a.length);
+    return sorted[0] || "";
+  }
+
+  function normScanSlug(str) {
+    return String(str || "")
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/đ/g, "d")
+      .replace(/Đ/g, "D")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, " ")
+      .trim();
+  }
+
+  function isVehicleBarcodeString(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return false;
+    if (/XE\s*:/i.test(s) && (/Ngày\s*:/i.test(s) || /Tổng\s*:/i.test(s))) return true;
+    if (/\|\d+\s*VT\|(?:SL|TONG)\s*:/i.test(s)) return true;
+    if (s.startsWith("{") && s.includes('"xe"') && (s.includes('"vat_tu"') || s.includes('"tong_sl"'))) return true;
+    if (/drive\.google\.com\/drive\/folders\//i.test(s)) return true;
+    return false;
+  }
+
+  function findMatchingVehicleSummary(raw) {
+    const cleanRaw = String(raw || "").trim();
+    if (!cleanRaw || !state.summaries.length) return null;
+    const lowerRaw = cleanRaw.toLowerCase();
+
+    // 1. Direct Google Drive folder ID match inside QR
+    const driveMatch = cleanRaw.match(/drive\.google\.com\/drive\/folders\/([A-Za-z0-9_-]+)/i);
+    if (driveMatch && driveMatch[1]) {
+      const fid = driveMatch[1];
+      const byDrive = state.summaries.find((s) => s.driveShipmentFolderId === fid || (s.driveShipmentFolderUrl && s.driveShipmentFolderUrl.includes(fid)));
+      if (byDrive) return byDrive;
+    }
+
+    // 2. Direct Code 128 payload match against every shipment summary
+    for (let i = 0; i < state.summaries.length; i++) {
+      const s = state.summaries[i];
+      for (const fmt of ["vehicle_summary", "vehicle_short", "vehicle_code_only"]) {
+        const p = window.BarcodeEngine.buildVehicleBarcodePayloads(
+          Object.assign({}, s, { items: Array.from({ length: s.itemCount || 0 }, () => ({ qty: 0 })) }),
+          { payloadFormat: fmt }
+        ).code128Payload.toLowerCase();
+        // Compare either full string or prefix before |NVT|SL:
+        const prefixBeforeCount = p.split(/\|\d+vt\|/i)[0];
+        if (lowerRaw === p || (prefixBeforeCount && prefixBeforeCount.length >= 4 && lowerRaw.startsWith(prefixBeforeCount + "|"))) {
+          return s;
+        }
+      }
+    }
+
+    // 3. Parse structured vehicle fields (QR lines / JSON / Pipe)
+    let veh = "";
+    let code = "";
+    let date = "";
+    let group = "";
+
+    if (/XE\s*:/i.test(cleanRaw)) {
+      const mVeh = cleanRaw.match(/XE\s*:\s*([^\n\r(]+)(?:\(([^)\n\r]+)\))?/i);
+      if (mVeh) {
+        veh = (mVeh[1] || "").trim();
+        code = (mVeh[2] || "").trim();
+      }
+      const mDate = cleanRaw.match(/Ngày\s*:\s*(\d{4}-\d{2}-\d{2})/i);
+      if (mDate) date = mDate[1];
+      const mGrp = cleanRaw.match(/(?:Công trình|Ghi chú)\s*:\s*([^\n\r]+)/i);
+      if (mGrp) group = mGrp[1].trim();
+    } else if (cleanRaw.startsWith("{")) {
+      try {
+        const obj = JSON.parse(cleanRaw);
+        veh = String(obj.xe || "").trim();
+        code = String(obj.kien || "").trim();
+        date = String(obj.ngay || "").trim();
+        group = String(obj.phan_loai || "").trim();
+      } catch (_) {}
+    } else if (cleanRaw.includes("|")) {
+      const parts = cleanRaw.split("|").map((p) => p.trim());
+      if (/^\d{4}-\d{2}-\d{2}$/.test(parts[0])) {
+        date = parts[0];
+        group = parts[1] || "";
+        veh = parts[2] || "";
+      } else if (parts.length >= 3 && /^\d+vt$/i.test(parts[2])) {
+        group = parts[0] || "";
+        veh = parts[1] || "";
+      }
+    }
+
+    const nVeh = normScanSlug(veh);
+    const nCode = normScanSlug(code);
+    const nGroup = normScanSlug(group);
+    const nFull = normScanSlug(cleanRaw);
+
+    let best = null;
+    let bestScore = 0;
+    state.summaries.forEach((s) => {
+      let score = 0;
+      const sVeh = normScanSlug(s.vehicle || s.code);
+      const sCode = normScanSlug(s.code);
+      const sGrp = normScanSlug(s.project || s.shipmentNote || s.customer);
+
+      if (nVeh && sVeh) {
+        if (sVeh === nVeh) score += 6;
+        else if (sVeh.includes(nVeh) || nVeh.includes(sVeh)) score += 3;
+      } else if (!nVeh && sVeh && sVeh.length >= 3 && nFull === sVeh) {
+        score += 5;
+      }
+      if (nCode && sCode && sCode === nCode) score += 3;
+      if (date && s.date === date) score += 2;
+      if (nGroup && sGrp && (sGrp === nGroup || sGrp.includes(nGroup))) score += 2;
+
+      if (score > bestScore) {
+        bestScore = score;
+        best = s;
+      }
+    });
+
+    return bestScore >= 5 ? best : null;
+  }
+
+  function openScannedVehicleModal(ship, rawDecodedText) {
+    state.lastScannedShipment = ship || null;
+    state.lastScannedRawText = String(rawDecodedText || "").trim();
+    $("scannedVehicleRawBox").textContent = state.lastScannedRawText || "(Trống)";
+
+    if (!ship) {
+      $("scannedVehicleModalTitle").textContent = "✅ Đã Giải Mã Nội Dung Mã Vạch / QR Chuyến Xe";
+      $("scannedVehicleSummaryCards").innerHTML = `
+        <div class="crate-stat-box" style="grid-column:1/-1">
+          <span>Trạng thái dữ liệu trên máy</span>
+          <strong style="color:#0369a1">Mã vạch hợp lệ — Xem toàn bộ nội dung danh sách vật tư giải mã bên dưới</strong>
+        </div>
+      `;
+      $("scannedVehicleActionsBar").innerHTML = "";
+      $("scannedVehicleTableWrap").style.display = "none";
+      $("modalScannedVehicle").classList.add("open");
+      return;
+    }
+
+    $("scannedVehicleTableWrap").style.display = "block";
+    const gInfo = window.ReportExporter.getProjectOrNoteDisplay(ship);
+    const vehTitle = ship.vehicle ? `${ship.vehicle} (${ship.code})` : ship.code;
+    const items = ship.items || [];
+    const pCnt = items.filter((i) => i.photos && i.photos.length > 0).length;
+    const totalQty = items.reduce((acc, it) => {
+      const q = (it.actualQty !== undefined && it.actualQty !== "") ? Number(it.actualQty) : (Number(it.qty) || 0);
+      return acc + (Number.isFinite(q) ? q : 0);
+    }, 0);
+
+    $("scannedVehicleModalTitle").textContent = `✅ Đã Quét Trúng Xe: ${vehTitle}`;
+    $("scannedVehicleSummaryCards").innerHTML = `
+      <div class="crate-stat-box"><span>🚚 Chuyến Xe / Kiện</span><strong>${escapeHtml(vehTitle)}</strong></div>
+      <div class="crate-stat-box"><span>${gInfo.prefixIcon} ${gInfo.hasProject ? "Công trình" : "Ghi chú"}</span><strong style="color:var(--primary)">${escapeHtml(gInfo.label)}</strong></div>
+      <div class="crate-stat-box"><span>📅 Ngày &amp; NV Xuất</span><strong>${escapeHtml(ship.date || "—")}${ship.staff ? " • " + escapeHtml(ship.staff) : ""}</strong></div>
+      <div class="crate-stat-box"><span>📦 Tổng Vật Tư &amp; SL</span><strong style="color:var(--success)">${items.length} VT (SL: ${totalQty}) • 📷 ${pCnt}/${items.length}</strong></div>
+    `;
+
+    let actHtml = `<button type="button" class="btn btn-dark btn-sm" data-scan-handover="1">📄 Xem Biên Bản Bàn Giao Đầy Đủ</button>`;
+    if (ship.driveShipmentFolderUrl) {
+      actHtml = `<a href="${escapeHtml(ship.driveShipmentFolderUrl)}" target="_blank" rel="noopener" class="btn btn-drive btn-sm" style="text-decoration:none">☁️ Mở Folder Ảnh Trên Google Drive ↗</a>` + actHtml;
+    }
+    $("scannedVehicleActionsBar").innerHTML = actHtml;
+    const btnHo = $("scannedVehicleActionsBar").querySelector("[data-scan-handover]");
+    if (btnHo) {
+      btnHo.onclick = () => window.ReportExporter.openHandoverPreview(ship);
+    }
+
+    const tbody = $("scannedVehicleItemsBody");
+    if (!items.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center;padding:18px;color:var(--text-light)">Chuyến xe này hiện có 0 danh mục vật tư.</td></tr>`;
+    } else {
+      tbody.innerHTML = items.map((it, idx) => {
+        const photos = it.photos || [];
+        const thumb = photos[0]
+          ? `<img src="${photos[0].dataUrl}" data-scan-zoom="${idx}" alt="Ảnh" style="width:62px;height:46px;object-fit:cover;border-radius:5px;border:1px solid #cbd5e1;cursor:zoom-in" title="Chạm xem ${photos.length} ảnh phóng to" />`
+          : `<span style="font-size:11px;color:#94a3b8">Chưa chụp</span>`;
+        const act = it.actualQty !== undefined && it.actualQty !== "" ? it.actualQty : it.qty;
+        const qcBadge = it.status === "ok"
+          ? `<span style="background:#dcfce7;color:#166534;padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:700">ĐẠT</span>`
+          : (it.status === "issue"
+              ? `<span style="background:#fee2e2;color:#991b1b;padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:700">LỖI/THIẾU</span>`
+              : `<span style="background:#e2e8f0;color:#475569;padding:2px 7px;border-radius:99px;font-size:10.5px;font-weight:700">CHỜ</span>`);
+
+        return `
+          <tr>
+            <td style="font-family:Consolas,monospace;font-weight:800">#${escapeHtml(it.folderId)}</td>
+            <td style="text-align:center">${thumb}${photos.length > 1 ? `<div style="font-size:10px;color:#0284c7;font-weight:700">+${photos.length - 1} ảnh</div>` : ""}</td>
+            <td>
+              <div style="font-weight:700">${escapeHtml(it.name)}</div>
+              <div style="font-size:11.5px;color:#475569;font-family:Consolas,monospace">Mã: ${escapeHtml(it.code)}${it.spec ? " • " + escapeHtml(it.spec) : ""}</div>
+              ${it.note ? `<div style="font-size:11px;color:#b45309">${escapeHtml(it.note)}</div>` : ""}
+            </td>
+            <td style="text-align:center;font-weight:800">${escapeHtml(act)} / ${escapeHtml(it.qty)} ${escapeHtml(it.unit || "cái")}</td>
+            <td style="text-align:center">${qcBadge}</td>
+            <td style="text-align:right">
+              <button type="button" class="btn btn-primary btn-sm" data-scan-open-item="${it.id}">🎯 Mở</button>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    $("modalScannedVehicle").classList.add("open");
+  }
+
   async function scanBarcodeFromCamera() {
     if (typeof window.BarcodeDetector === "undefined") {
       showToast("Trình duyệt chưa hỗ trợ quét qua Camera (Hãy dùng Chrome hoặc gõ/bắn súng USB vào ô Tìm kiếm [F2]).", "info");
@@ -1049,33 +1265,31 @@
     }
     if (state.scanningBarcode) {
       state.scanningBarcode = false;
-      $("btnScanBarcodeCam").textContent = "🔍 Quét Mã VT";
+      $("btnScanBarcodeCam").textContent = "🔍 Quét Mã";
       return;
     }
 
     state.scanningBarcode = true;
     $("btnScanBarcodeCam").textContent = "⏳ Đưa mã vào...";
-    showToast("Đưa mã vạch hoặc QR trên vật tư vào khung Camera!", "info");
+    showToast("Đưa Mã vạch / QR Chuyến xe (hoặc mã vật tư) vào khung Camera!", "info");
 
     const detector = new window.BarcodeDetector();
     const video = $("cameraVideo");
 
     const loop = async () => {
       if (!state.scanningBarcode || !state.mediaStream) {
-        $("btnScanBarcodeCam").textContent = "🔍 Quét Mã VT";
+        $("btnScanBarcodeCam").textContent = "🔍 Quét Mã";
         return;
       }
       try {
         if (video.readyState >= 2) {
           const codes = await detector.detect(video);
-          if (codes && codes.length > 0) {
-            const raw = String(codes[0].rawValue || "").trim();
-            if (raw) {
-              state.scanningBarcode = false;
-              $("btnScanBarcodeCam").textContent = "🔍 Quét Mã VT";
-              jumpToItemByScannedCode(raw);
-              return;
-            }
+          const raw = pickBestDetectedBarcode(codes);
+          if (raw) {
+            state.scanningBarcode = false;
+            $("btnScanBarcodeCam").textContent = "🔍 Quét Mã";
+            await jumpToItemByScannedCode(raw);
+            return;
           }
         }
       } catch (_) {}
@@ -1084,27 +1298,78 @@
     loop();
   }
 
-  function jumpToItemByScannedCode(raw) {
-    if (!state.currentShipment) return;
-    const clean = raw.trim().toLowerCase();
-    const firstToken = clean.split("|")[0].trim();
-    const items = state.currentShipment.items || [];
-    const found = items.find((it) => {
-      const c = it.code.toLowerCase();
-      const f = it.folderId.toLowerCase();
-      return c === clean || f === clean || c === firstToken || clean.includes(c);
-    });
-    if (found) {
-      state.selectedId = found.id;
-      state.expandedIds.add(found.id);
-      playBeep(1180, 110);
-      showToast(`🎯 Đã quét trúng: #${found.folderId} — ${found.code} (${found.name})`, "success");
-      renderAll();
-      speakItemAloud(found);
-    } else {
-      playBeep(360, 150);
-      showToast(`Không tìm thấy vật tư khớp mã "${raw.slice(0, 35)}" trong kiện này.`, "error");
+  async function jumpToItemByScannedCode(raw) {
+    const rawStr = String(raw || "").trim();
+    if (!rawStr) return;
+
+    // 1. Check if scanned code is a Vehicle Master Barcode (QR or Code 128)!
+    let matchedVeh = findMatchingVehicleSummary(rawStr);
+    const looksLikeVehicle = isVehicleBarcodeString(rawStr);
+
+    if (!matchedVeh && looksLikeVehicle && window.GDriveSync && window.GDriveSync.isConfigured()) {
+      showToast("☁️ Đang tra cứu chuyến xe vừa quét trên Google Drive...", "info");
+      await syncBidirectionalWithDrive({ pushUnsynced: false, pullRemote: true, quiet: true });
+      matchedVeh = findMatchingVehicleSummary(rawStr);
     }
+
+    if (matchedVeh) {
+      await loadAndSwitchShipment(matchedVeh.id);
+      playBeep(1180, 120);
+      showToast(`🚚 Đã quét trúng chuyến xe: ${matchedVeh.vehicle || matchedVeh.code} (${matchedVeh.itemCount} vật tư)!`, "success");
+      openScannedVehicleModal(state.currentShipment, rawStr);
+      return;
+    }
+
+    if (looksLikeVehicle) {
+      playBeep(1180, 120);
+      showToast("✅ Đã giải mã thành công Mã vạch Chuyến xe!", "success");
+      openScannedVehicleModal(null, rawStr);
+      return;
+    }
+
+    // 2. Check individual items inside the active vehicle
+    const clean = rawStr.toLowerCase();
+    const firstToken = clean.split("|")[0].trim();
+    if (state.currentShipment) {
+      const items = state.currentShipment.items || [];
+      const found = items.find((it) => {
+        const c = String(it.code || "").toLowerCase();
+        const f = String(it.folderId || "").toLowerCase();
+        const sp = String(it.spec || "").toLowerCase();
+        return (c && (c === clean || c === firstToken)) || f === clean || (sp && sp === clean);
+      });
+      if (found) {
+        state.selectedId = found.id;
+        state.expandedIds.add(found.id);
+        playBeep(1180, 110);
+        showToast(`🎯 Đã quét trúng vật tư: #${found.folderId} — ${found.code} (${found.name})`, "success");
+        renderAll();
+        speakItemAloud(found);
+        return;
+      }
+    }
+
+    // 3. Cross-vehicle search: find item in ANY other vehicle on this machine!
+    for (let sIdx = 0; sIdx < state.summaries.length; sIdx++) {
+      const sum = state.summaries[sIdx];
+      const hit = (sum.itemIndex || []).find((it) => {
+        const c = String(it.code || "").toLowerCase();
+        const sp = String(it.spec || "").toLowerCase();
+        return (c && (c === clean || c === firstToken)) || (sp && sp === clean);
+      });
+      if (hit) {
+        await loadAndSwitchShipment(sum.id);
+        state.selectedId = hit.itemId;
+        state.expandedIds.add(hit.itemId);
+        playBeep(1180, 110);
+        renderAll();
+        showToast(`🎯 Tìm thấy ở xe ${sum.vehicle || sum.code}: #${hit.folderId} — ${hit.name}`, "success");
+        return;
+      }
+    }
+
+    playBeep(360, 150);
+    showToast(`Không tìm thấy xe hoặc vật tư khớp mã "${rawStr.replace(/\s+/g, " ").slice(0, 40)}".`, "error");
   }
 
   function stampWatermarkAndCompress(sourceEl, srcW, srcH, captureDateObj, targetOverride = null) {
@@ -2563,9 +2828,7 @@
       if (typeof window.BarcodeDetector !== "undefined") {
         const detector = new window.BarcodeDetector();
         const codes = await detector.detect(img);
-        if (codes && codes.length > 0) {
-          decodedRaw = String(codes[0].rawValue || "").trim();
-        }
+        decodedRaw = pickBestDetectedBarcode(codes);
       }
 
       // Smart fallback: extract vehicle/code from standard filename like barcode_xe_Xe-S2.png
@@ -3870,13 +4133,62 @@
       renderFolderTree();
     });
 
-    $("searchInput").addEventListener("keydown", (e) => {
-      if (e.key === "Enter" && state.currentShipment) {
+    $("searchInput").addEventListener("keydown", async (e) => {
+      if (e.key === "Enter") {
         const q = state.searchQuery.trim();
         if (q) {
-          jumpToItemByScannedCode(q);
+          await jumpToItemByScannedCode(q);
+          if (isVehicleBarcodeString(q)) {
+            state.searchQuery = "";
+            $("searchInput").value = "";
+            $("btnClearSearch").style.display = "none";
+            renderFolderTree();
+          }
           if (window.innerWidth <= 820) switchMobileTab("center");
         }
+      }
+    });
+
+    // Scanned Vehicle Modal table interactions (Zoom photo & Open item folder & Copy Zalo)
+    $("scannedVehicleItemsBody").addEventListener("click", (e) => {
+      const ship = state.lastScannedShipment || state.currentShipment;
+      if (!ship) return;
+
+      const zoomImg = e.target.closest("[data-scan-zoom]");
+      if (zoomImg) {
+        const itemIdx = parseInt(zoomImg.getAttribute("data-scan-zoom"), 10);
+        const item = (ship.items || [])[itemIdx];
+        if (item && item.photos && item.photos.length) {
+          const safeShip = window.ReportExporter.sanitizeWinName(ship.code, "KIEN");
+          const safeCode = window.ReportExporter.sanitizeWinName(item.code, "VT");
+          const gallery = item.photos.map((p, i) => ({
+            src: p.dataUrl,
+            caption: `${ship.vehicle || ship.code} / #${item.folderId} (${item.name}) / anh_${String(i + 1).padStart(2, "0")}.jpg • ${p.capturedAt || ""}`,
+            filename: `${safeShip}_${item.folderId}_${safeCode}_anh_${String(i + 1).padStart(2, "0")}.jpg`
+          }));
+          openLightboxGallery(gallery, 0);
+        }
+        return;
+      }
+
+      const openBtn = e.target.closest("[data-scan-open-item]");
+      if (openBtn) {
+        const itemId = openBtn.getAttribute("data-scan-open-item");
+        state.selectedId = itemId;
+        state.expandedIds.add(itemId);
+        $("modalScannedVehicle").classList.remove("open");
+        renderAll();
+        if (window.innerWidth <= 820) switchMobileTab("center");
+      }
+    });
+
+    $("btnCopyScannedVehicleZalo").addEventListener("click", async () => {
+      const ship = state.lastScannedShipment;
+      if (ship) {
+        const payloads = window.BarcodeEngine.buildVehicleBarcodePayloads(ship, { qrDataStyle: "lines" });
+        await copyTextToClipboard(payloads.qrPayload, "📋 Đã copy toàn bộ thông tin Chuyến xe & Danh sách Vật tư để gửi Zalo!");
+      } else if (state.lastScannedRawText) {
+        await copyTextToClipboard(state.lastScannedRawText, "📋 Đã copy nội dung giải mã từ Mã vạch!");
       }
     });
 
@@ -4518,6 +4830,7 @@
         $("modalQuickTable").classList.remove("open");
         $("modalMoveItem").classList.remove("open");
         $("modalMovePhotos").classList.remove("open");
+        $("modalScannedVehicle").classList.remove("open");
         if ($("modalBatchPhotos").classList.contains("open")) closeBatchPhotosModal();
         $("modalGlobalSearch").classList.remove("open");
         return;
