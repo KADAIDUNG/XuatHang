@@ -1,0 +1,892 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <link rel="manifest" href="manifest.json" />
+  <title>Xuất Hàng Pro — Quản Lý Chụp Ảnh Vật Tư, Cây Thư Mục & Mã Vạch Code 128</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- ======================= COMPACT 1-ROW HEADER BAR ======================= -->
+  <header class="app-header">
+    <div class="brand-group">
+      <div class="brand-logo">📦</div>
+      <div>
+        <div class="brand-title">XUẤT HÀNG PRO</div>
+        <div class="brand-sub">Đa kiện • Cây Folder • Barcode</div>
+      </div>
+    </div>
+
+    <div class="shipment-bar">
+      <button id="btnOpenCrateManager" class="btn btn-warning btn-sm hide-on-mob" title="Quản lý toàn bộ các Ngày xuất, Công trình, Chuyến xe & Kiện hàng">
+        🚚 Các Xe / Kiện (<span id="totalCratesBadge">2</span>)
+      </button>
+      <button id="btnPrevCrate" class="btn btn-dark btn-sm hide-on-mob" title="Xe / Kiện trước">◀</button>
+      <select id="shipmentSelect" class="header-select" title="Chọn theo Công trình (hoặc Ghi chú) & Chuyến xe" style="max-width:310px"></select>
+      <button id="btnNextCrate" class="btn btn-dark btn-sm hide-on-mob" title="Xe / Kiện tiếp theo">▶</button>
+      <button id="btnNewShipment" class="btn btn-primary btn-sm" title="Thêm Chuyến xe / Kiện hàng mới">+ Xe</button>
+      <button id="btnEditShipment" class="btn btn-dark btn-sm hide-on-mob" title="Sửa Ngày, Công trình, Xe & Kiện hiện tại">⚙️</button>
+      <!-- Mobile-only Quick Menu Trigger -->
+      <button id="btnMobileMenu" class="btn btn-dark btn-sm show-on-mob-only" title="Mở menu công cụ">☰ Công cụ</button>
+    </div>
+
+    <div id="headerActionsDrawer" class="header-actions">
+      <div class="mob-drawer-header show-on-mob-only">
+        <strong>🛠️ Công Cụ Xuất Hàng & Đồng Bộ</strong>
+        <button id="btnCloseMobileMenu" class="btn btn-outline btn-sm">✕ Đóng</button>
+      </div>
+      <button id="btnMobCrateMgrAlias" class="btn btn-warning btn-sm show-on-mob-only">
+        🚚 Quản Lý Tất Cả Xe / Kiện
+      </button>
+      <button id="btnMobEditCrateAlias" class="btn btn-outline btn-sm show-on-mob-only">
+        ⚙️ Sửa Thông Tin Xe / Công Trình Này
+      </button>
+      <button id="btnOpenGlobalSearch" class="btn btn-primary btn-sm" style="background:#0ea5e9;border-color:#7dd3fc" title="Trung tâm Truy xuất & Đối soát vật tư xuyên suốt tất cả các kiện hàng (Phím tắt: Ctrl+K hoặc F4)">
+        🔎 Tra Cứu <span class="kbd-hint">[F4]</span>
+      </button>
+      <div class="operator-box" title="Tên nhân viên đang đóng gói (In lên Watermark ảnh & biên bản)">
+        <span>👷</span>
+        <input id="inpActiveOperator" type="text" placeholder="Tên NV..." />
+      </div>
+      <button id="btnOpenQuickTable" class="btn btn-dark btn-sm" title="Mở bảng lưới sửa nhanh toàn bộ vật tư như Excel">
+        📝 Sửa Bảng
+      </button>
+      <button id="btnOpenImport" class="btn btn-warning btn-sm" title="Nhập Excel/CSV hoặc tạo danh sách vật tư">
+        📋 Nạp VT
+      </button>
+      <div id="btnDriveSettings" class="sync-pill drive-pill" title="Cấu hình tự động lưu lên Google Drive">
+        <span class="sync-dot" id="driveSyncDot"></span>
+        <span id="driveStatusText">☁️ Drive</span>
+      </div>
+      <button id="btnSyncDriveNow" class="btn btn-drive btn-sm" title="Đồng bộ nhanh các mục mới/thay đổi lên thư mục Google Drive Xuất Hàng">
+        ☁️ Lưu Drive
+      </button>
+      <a id="btnOpenDriveFolder" href="https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR" target="_blank" rel="noopener" class="btn btn-dark btn-sm" style="text-decoration:none" title="Mở thư mục kiện hàng trên Google Drive">
+        🔗
+      </a>
+
+      <!-- Compact Export Dropdown Menu -->
+      <div class="dropdown-wrap">
+        <button id="btnToggleExportMenu" class="btn btn-outline btn-sm" style="background:#1e293b;color:#f8fafc;border-color:#475569">
+          📤 Xuất / Lưu ▾
+        </button>
+        <div id="exportDropdownMenu" class="dropdown-menu">
+          <button id="btnConnectFolder" class="dropdown-item">
+            <span>💽 Gắn & Lưu Ổ Cứng (<span id="syncStatusText">Chưa gắn</span>)</span>
+          </button>
+          <button id="btnExportZip" class="dropdown-item">🗜️ Tải File .ZIP Kiện Này</button>
+          <button id="btnExportCsvOnly" class="dropdown-item">📊 Tải Bảng Kê Excel (.CSV)</button>
+          <button id="btnHandoverReport" class="dropdown-item">📄 Xem Hồ Sơ Đối Soát Kiện</button>
+          <div class="dropdown-divider"></div>
+          <button id="btnSplitRemainingToNewCrate" class="dropdown-item" style="color:#b45309;font-weight:700">
+            ✂️ Đầy thùng → Tách món chưa chụp sang Kiện mới
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <!-- ======================= MOBILE BOTTOM NAVIGATION BAR (<=820px) ======================= -->
+  <nav id="mobileTabBar" class="mobile-tab-bar">
+    <button class="mob-tab" data-mob-tab="left">
+      <span class="mob-tab-ico">🌳</span>
+      <span>Cây (<span id="mobTabStat">0/0</span>)</span>
+    </button>
+    <button class="mob-tab active" data-mob-tab="center">
+      <span class="mob-tab-ico">📸</span>
+      <span>Chụp & Kiểm</span>
+    </button>
+    <button class="mob-tab" data-mob-tab="right">
+      <span class="mob-tab-ico">🏷️</span>
+      <span>Mã Vạch</span>
+    </button>
+    <button class="mob-tab" id="btnMobSearchTab" type="button">
+      <span class="mob-tab-ico">🔎</span>
+      <span>Tra Cứu</span>
+    </button>
+  </nav>
+
+  <!-- ======================= 3-COLUMN WORKSPACE ======================= -->
+  <main class="workspace-grid">
+    <!-- 1. LEFT COLUMN: PROGRESS & INTERACTIVE FOLDER TREE -->
+    <section class="panel panel-left">
+      <div class="panel-header">
+        <div class="panel-title">🌳 Cây Thư Mục Xuất Hàng</div>
+        <div style="display:flex;gap:4px">
+          <button id="btnRenumberFolders" class="btn btn-outline btn-sm" title="Đánh lại số thứ tự thư mục liền mạch 0001..NNNN">🔢 STT</button>
+          <button id="btnQuickAddOne" class="btn btn-primary btn-sm" title="Thêm vật tư mới vào xe/kiện đang mở (Phím tắt: Insert)">+ Thêm VT</button>
+        </div>
+      </div>
+
+      <div class="progress-box">
+        <div class="progress-top">
+          <span>Tiến độ chụp hình xuất kho</span>
+          <span id="progressPercentText">0% (0/0)</span>
+        </div>
+        <div class="progress-track">
+          <div id="progressBarFill" class="progress-fill"></div>
+        </div>
+        <div class="stats-mini">
+          <div class="stat-chip">Tổng<strong id="statTotal">0</strong></div>
+          <div class="stat-chip cam">Đã chụp<strong id="statPhotographed">0</strong></div>
+          <div class="stat-chip ok">Đạt QC<strong id="statOk">0</strong></div>
+          <div class="stat-chip issue">Thiếu/Lỗi<strong id="statIssue">0</strong></div>
+        </div>
+      </div>
+
+      <div class="tree-toolbar">
+        <div class="search-wrap">
+          <input
+            id="searchInput"
+            type="text"
+            class="search-input"
+            placeholder="🔍 Tìm hoặc quét Barcode [F2]..."
+            autocomplete="off"
+          />
+          <button id="btnClearSearch" class="search-clear" title="Xóa tìm kiếm">✕</button>
+        </div>
+        <div class="filter-tabs">
+          <button class="filter-tab active" data-filter="all">Tất cả</button>
+          <button class="filter-tab" data-filter="unphotographed">Chưa chụp</button>
+          <button class="filter-tab" data-filter="photographed">Đã chụp</button>
+          <button class="filter-tab" data-filter="issue">Thiếu/Lỗi</button>
+        </div>
+      </div>
+
+      <div id="folderTreeContainer" class="folder-tree-container"></div>
+    </section>
+
+    <!-- 2. CENTER COLUMN: CAMERA CAPTURE, GALLERY & ITEM DETAILS -->
+    <section class="panel panel-center mobile-active">
+      <div id="lockedCrateBanner" class="locked-banner" style="display:none">
+        <span>🔒 Kiện hàng này đã được <strong>CHỐT & NIÊM PHONG</strong> (Chống chụp đè hoặc xóa nhầm).</span>
+        <button id="btnUnlockFromBanner" class="btn btn-outline btn-sm">🔓 Mở khóa để sửa</button>
+      </div>
+
+      <div class="active-nav-bar">
+        <div class="active-item-headline">
+          <button id="btnPrevItem" class="btn btn-outline btn-sm" title="Vật tư trước (Alt + ←)">◀</button>
+          <span id="activeFolderBadge" class="folder-badge-lg">#0001</span>
+          <button id="btnNextItem" class="btn btn-outline btn-sm" title="Vật tư tiếp theo (Alt + →)">▶</button>
+          <button id="btnNextUnphotographed" class="btn btn-warning btn-sm" title="Nhảy thẳng tới vật tư tiếp theo chưa chụp ảnh (Phím tắt: F3)">⏭️ Chưa chụp <span class="kbd-hint">[F3]</span></button>
+          <strong id="activeItemTitle" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px">Vật tư 0001</strong>
+        </div>
+
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+          <div id="qcButtonsWrap" class="qc-group" title="Đánh dấu trạng thái kiểm đếm vật tư">
+            <button class="qc-btn" data-qc="pending">⏳ Chờ</button>
+            <button class="qc-btn" data-qc="ok">✅ Đạt</button>
+            <button class="qc-btn" data-qc="issue">⚠️ Lỗi/Thiếu</button>
+          </div>
+          <button id="btnToggleLockCrate" class="btn btn-dark btn-sm" title="Kiểm tra sót ảnh & khóa niêm phong kiện hàng">🔒 Chốt Kiện</button>
+        </div>
+      </div>
+
+      <div class="panel-body">
+        <!-- CAMERA STAGE -->
+        <div class="camera-card">
+          <div class="camera-topbar">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <button id="btnToggleCamera" class="btn btn-primary btn-sm">📷 Bật Cam</button>
+              <select id="cameraDeviceSelect" class="header-select" style="max-width:140px;display:none"></select>
+              <button id="btnSwitchFacing" class="btn btn-dark btn-sm" style="display:none" title="Đổi camera trước/sau">🔄</button>
+              <button id="btnToggleTorch" class="btn btn-dark btn-sm" style="display:none" title="Bật/Tắt đèn Flash điện thoại trong góc kho tối">🔦 Flash</button>
+              <button id="btnScanBarcodeCam" class="btn btn-dark btn-sm" title="Đưa mã vạch/QR vật tư vào Camera để tự nhảy tới đúng folder">🔍 Quét Mã</button>
+              <button id="btnToggleCamOptsMob" class="btn btn-dark btn-sm show-on-mob-only" title="Ẩn/Hiện tùy chọn Timemark & Giọng đọc">⚙️ Tùy chọn</button>
+            </div>
+            <div id="cameraTogglesBar" class="camera-toggles">
+              <div class="loc-mini-box" title="Địa điểm / Kho xuất in trên dấu Timemark">
+                <span>📍</span>
+                <input id="inpTimemarkLoc" type="text" value="Kho Xuất Hàng" placeholder="Kho / Vị trí..." />
+                <button type="button" id="btnGetGpsLoc" title="Lấy tọa độ GPS hiện tại gắn vào Timemark">GPS</button>
+              </div>
+              <label class="toggle-label" title="Hiển thị trên Camera & đóng dấu Timemark Ngày Giờ, Công trình, Xe, Vật tư, Số lượng lên ảnh">
+                <input type="checkbox" id="chkWatermark" checked /> 🕒 Timemark
+              </label>
+              <label class="toggle-label" title="Chụp xong tự động nhảy sang vật tư tiếp theo">
+                <input type="checkbox" id="chkAutoAdvance" /> Tự qua món
+              </label>
+              <label class="toggle-label" title="Đọc to Tên vật tư & Số lượng cần bốc tiếp theo bằng giọng nói tiếng Việt">
+                <input type="checkbox" id="chkVoiceRead" /> 🔊 Đọc tên VT
+              </label>
+              <label class="toggle-label" title="Phát tiếng Bíp xác nhận đã chụp & lưu thành công">
+                <input type="checkbox" id="chkBeep" checked /> Bíp
+              </label>
+            </div>
+          </div>
+
+          <div id="cameraViewport" class="camera-viewport">
+            <video id="cameraVideo" autoplay playsinline muted></video>
+            <div id="cameraPlaceholder" class="camera-placeholder">
+              <div style="font-size:32px;margin-bottom:6px">📸</div>
+              <div style="font-weight:700;color:#e2e8f0;margin-bottom:4px">Nhấn "Bật Camera" để chụp trực tiếp từng vật tư</div>
+              <div style="font-size:12px">Hoặc dùng nút <strong>"Tải ảnh từ máy"</strong> bên dưới • Nhấn phím <strong>[Space]</strong> để chụp nhanh</div>
+            </div>
+            <!-- LIVE TIMEMARK CAMERA HUD (Real-time ticking clock & construction site info) -->
+            <div id="liveTimemarkHud" class="timemark-hud">
+              <div class="tm-time-row">
+                <span id="tmLiveTime" class="tm-clock">13:45:00</span>
+                <div class="tm-date-stack">
+                  <span id="tmLiveDate" class="tm-date">15/12/2026</span>
+                  <span id="tmLiveWeekday" class="tm-weekday">Thứ Ba</span>
+                </div>
+                <span class="tm-verified-badge">✓ TIMEMARK</span>
+              </div>
+              <div class="tm-details-box">
+                <div id="tmLineProject" class="tm-line tm-highlight">🏗️ Công trình S2 • 🚚 Xe S2 (Kien-01)</div>
+                <div id="tmLineItem" class="tm-line">📦 #0001 (S2-0001) — SL: 50 con</div>
+                <div id="tmLineMeta" class="tm-line tm-muted">📍 Kho Xuất Hàng • 📁 0001/anh_01.jpg</div>
+              </div>
+            </div>
+            <div id="cameraOverlayTag" class="camera-overlay-tag" style="display:none">📁 0001/anh_01.jpg</div>
+            <div id="flashEffect" class="flash-effect"></div>
+          </div>
+
+          <div class="camera-controls">
+            <div class="hide-on-mob" style="font-size:11.5px;color:#94a3b8" id="targetSavePathHint">
+              Lưu vào: <strong style="color:#e2e8f0;font-family:Consolas,monospace">.../0001/anh_01.jpg</strong>
+            </div>
+            <div class="cam-action-btns">
+              <label class="btn btn-dark btn-sm cam-sub-btn" style="cursor:pointer;margin:0" title="Mở ứng dụng Camera gốc của Điện thoại (Có Flash phần cứng & lấy nét cận cảnh)">
+                📱 Cam Gốc
+                <input id="fileNativeCamera" type="file" accept="image/*" capture="environment" style="display:none" />
+              </label>
+              <label class="btn btn-dark btn-sm cam-sub-btn" style="cursor:pointer;margin:0" title="Chọn nhiều ảnh có sẵn từ máy">
+                🖼️ Thư Viện
+                <input id="filePhotoUpload" type="file" accept="image/*" multiple style="display:none" />
+              </label>
+              <button id="btnAddAndCapture" class="btn btn-warning btn-sm cam-sub-btn" title="Tạo thêm 1 folder vật tư mới và chụp lưu ngay (Phím tắt: Shift + Space)">
+                ➕ Món Mới
+              </button>
+              <button id="btnCapturePhoto" class="btn-shutter" title="Phím tắt: Space (Hoặc chạm thẳng vào khung hình video)">
+                📸 CHỤP <span class="kbd-hint">[Space]</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ITEM METADATA FORM PLACED RIGHT BELOW CAMERA (ZERO SCROLL NEEDED BEFORE CAPTURE!) -->
+        <div id="itemFormCard" class="form-card" style="margin-bottom:12px">
+          <div class="section-subtitle" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+            <span>📝 Kiểm đếm nhanh (Chỉnh SL trước khi chụp để Watermark & Barcode chuẩn 100%)</span>
+            <div style="display:flex;gap:5px;align-items:center">
+              <button id="btnCopyItemProof" class="btn btn-outline btn-sm" title="Copy nhanh thông tin đối soát vật tư này để gửi Zalo/Email cho khách">📋 Copy đối soát</button>
+              <button id="btnSpeakCurrentItem" class="btn btn-outline btn-sm" title="Đọc to tên & số lượng vật tư này">🔊 Đọc</button>
+              <button id="btnMoveItemCrate" class="btn btn-outline btn-sm" title="Chuyển vật tư này (kèm ảnh) sang kiện hàng khác">📦➡️ Chuyển kiện</button>
+              <button id="btnDeleteItem" class="btn btn-danger-outline btn-sm" title="Xóa vật tư này khỏi kiện">🗑️ Xóa</button>
+            </div>
+          </div>
+          <div class="form-grid mob-friendly-grid">
+            <div class="field col-3 mob-col-4">
+              <label for="inpFolderId">Mã Folder <span id="folderIdWarn" style="color:#dc2626;display:none">(Trùng!)</span></label>
+              <input id="inpFolderId" type="text" class="input mono" placeholder="0001" />
+            </div>
+            <div class="field col-5 mob-col-8">
+              <label for="inpItemCode">Mã vật tư (Barcode)</label>
+              <input id="inpItemCode" type="text" class="input mono" placeholder="VT-0001" />
+            </div>
+            <div class="field col-4 mob-col-12">
+              <label for="inpItemSpec">Quy cách / Serial</label>
+              <input id="inpItemSpec" type="text" class="input" placeholder="M10x40 / SN..." />
+            </div>
+
+            <div class="field col-12">
+              <label for="inpItemName">Tên vật tư / Mô tả</label>
+              <input id="inpItemName" type="text" class="input" placeholder="Nhập tên vật tư..." />
+            </div>
+
+            <div class="field col-3 mob-col-6">
+              <label for="inpItemQty">SL Yêu cầu</label>
+              <input id="inpItemQty" type="number" inputmode="decimal" step="any" min="0" class="input" />
+            </div>
+            <div class="field col-6 mob-col-12 mob-order-first-qty">
+              <label for="inpItemActualQty">SL Thực xuất (Chạm nhanh)</label>
+              <div class="qty-stepper-row">
+                <button type="button" id="btnQtyMinus" class="btn btn-outline qty-step-btn">−1</button>
+                <input id="inpItemActualQty" type="number" inputmode="decimal" step="any" min="0" class="input qty-step-input" />
+                <button type="button" id="btnQtyPlus" class="btn btn-outline qty-step-btn">+1</button>
+                <button type="button" id="btnQtyMatch" class="btn btn-outline qty-match-btn" title="Đặt SL Thực xuất bằng đúng SL Yêu cầu">= Đủ</button>
+              </div>
+            </div>
+            <div class="field col-3 mob-col-6">
+              <label for="inpItemUnit">ĐVT</label>
+              <input id="inpItemUnit" type="text" class="input" placeholder="cái / bộ" />
+            </div>
+
+            <div class="field col-12">
+              <label for="inpItemNote">Ghi chú xuất hàng (Chạm thẻ bên dưới để điền nhanh)</label>
+              <input id="inpItemNote" type="text" class="input" placeholder="Ghi chú ngoại quan, phụ kiện..." />
+              <div id="quickNoteChips" class="note-chips">
+                <button type="button" class="note-chip" data-note="Nguyên hộp">+ Nguyên hộp</button>
+                <button type="button" class="note-chip" data-note="Đủ phụ kiện">+ Đủ phụ kiện</button>
+                <button type="button" class="note-chip" data-note="Đã bọc chống sốc">+ Bọc chống sốc</button>
+                <button type="button" class="note-chip" data-note="Đã kiểm số Serial">+ Đã kiểm Serial</button>
+                <button type="button" class="note-chip" data-note="Thiếu hàng - giao bù sau">+ Giao bù sau</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- OVERVIEW INFO CARD (shown only when 0000_TONG_QUAN_KIEN is selected) -->
+        <div id="overviewInfoCard" class="form-card" style="display:none;margin-bottom:12px">
+          <div style="font-weight:700;font-size:13.5px;margin-bottom:6px">📦 Thư mục 0000_TONG_QUAN_KIEN</div>
+          <p style="margin:0;color:var(--text-muted);line-height:1.5">
+            Chụp ảnh <strong>toàn cảnh thùng hàng / pallet</strong>: trước khi xếp hàng, lớp lót chống sốc, sau khi đóng nắp niêm phong và tem dán ngoài kiện.
+          </p>
+        </div>
+
+        <!-- PHOTO GALLERY FOR CURRENT FOLDER -->
+        <div class="section-subtitle">
+          <span id="galleryTitleText">🖼️ Ảnh đã lưu trong folder 0001 (0 ảnh)</span>
+          <span style="font-size:11.5px;color:var(--text-light);font-weight:400">Click ảnh để phóng to • ↻ Xoay ảnh 90° nếu bị ngang</span>
+        </div>
+        <div id="photoGalleryGrid" class="photo-grid"></div>
+      </div>
+    </section>
+
+    <!-- 3. RIGHT COLUMN: BARCODE ENCODING ITEM INFO & QUANTITY -->
+    <section class="panel panel-right">
+      <div class="panel-header">
+        <div class="panel-title">🏷️ Mã Vạch Lưu Vật Tư & Số Lượng</div>
+        <span style="font-size:11px;background:#dcfce7;color:#166534;padding:2px 7px;border-radius:99px;font-weight:700">Tự lưu Folder</span>
+      </div>
+
+      <div class="panel-body">
+        <div class="barcode-stage">
+          <canvas id="barcodePreviewCanvas"></canvas>
+          <div id="barcodeFilenameHint" class="barcode-filename-hint">📁 0001/barcode_0001.png</div>
+        </div>
+
+        <div class="barcode-actions">
+          <button id="btnDownloadBarcode" class="btn btn-outline full">⬇️ Tải Riêng Ảnh Barcode PNG Này</button>
+        </div>
+
+        <div class="designer-group">
+          <div class="designer-group-title">🧬 Cấu hình dữ liệu mã hóa vào Barcode</div>
+          <div class="form-grid">
+            <div class="field col-12">
+              <label for="selBarcodeType">Loại ảnh mã vạch lưu trong folder</label>
+              <select id="selBarcodeType" class="select">
+                <option value="hybrid">Kết hợp: Sọc Code 128 + Mã QR (Khuyên dùng)</option>
+                <option value="code128">Mã vạch sọc Code 128 (Lưu Vật tư & Số lượng)</option>
+                <option value="qrcode">Mã QR 2D (Lưu đầy đủ Tiếng Việt & Số lượng)</option>
+              </select>
+            </div>
+
+            <div class="field col-12" id="wrapPayloadFormat">
+              <label for="selPayloadFormat">Dữ liệu lưu trong sọc Code 128</label>
+              <select id="selPayloadFormat" class="select">
+                <option value="code_name_qty">Mã VT + Tên vật tư + Số lượng (VT-01|Ten|SL:10)</option>
+                <option value="code_qty">Mã VT + Số lượng (VT-01|SL:10-cai)</option>
+                <option value="full_1d">Mã kiện + Folder + Mã + Tên + Số lượng</option>
+                <option value="code_only">Chỉ Mã vật tư</option>
+              </select>
+            </div>
+
+            <div class="field col-12" id="wrapQrStyle">
+              <label for="selQrStyle">Định dạng dữ liệu lưu trong mã QR</label>
+              <select id="selQrStyle" class="select">
+                <option value="lines">Tiếng Việt từng dòng (Quét điện thoại đọc ngay)</option>
+                <option value="pipe">Ngăn cách dấu | (Dễ đưa vào Excel / Máy quét)</option>
+                <option value="json">Định dạng JSON (Tích hợp phần mềm kho / ERP)</option>
+              </select>
+            </div>
+          </div>
+
+          <div style="margin-top:8px" id="wrapShowInfoText">
+            <label class="check-item">
+              <input type="checkbox" id="chkShowInfoText" checked />
+              Hiển thị thông tin chữ & số lượng trên ảnh mã vạch
+            </label>
+          </div>
+        </div>
+
+        <div class="designer-group">
+          <div class="designer-group-title">🔍 Dữ liệu bên trong mã vạch (Khi quét sẽ đọc ra)</div>
+          <div id="encodedPayloadPreview" class="txt-preview" style="max-height:135px;background:#1e293b;color:#86efac"></div>
+        </div>
+
+        <div class="designer-group" style="margin-bottom:0">
+          <div class="designer-group-title" id="txtPreviewTitle">📄 File thông tin đi kèm (thong_tin_0001.txt)</div>
+          <div id="txtFilePreview" class="txt-preview" style="max-height:130px"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ======================= MODAL: CREATE / EDIT VEHICLE & CRATE ======================= -->
+  <div id="modalShipment" class="modal-backdrop">
+    <div class="modal-box" style="max-width:520px">
+      <div class="modal-header">
+        <span id="modalShipmentTitle">🚚 Thêm Chuyến Xe / Kiện Hàng Công Trình</span>
+        <button class="btn btn-outline btn-sm" data-close-modal="modalShipment">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field col-6">
+            <label for="shipDateInput">1. Ngày xuất hàng *</label>
+            <input id="shipDateInput" type="date" class="input" />
+          </div>
+          <div class="field col-6">
+            <label for="shipCustomerInput">2. Tên Công trình (Để trống nếu không có)</label>
+            <input id="shipCustomerInput" type="text" list="projectSuggestions" class="input" placeholder="VD: Công trình S2, Hùng Vương..." />
+            <datalist id="projectSuggestions"></datalist>
+          </div>
+          <div class="field col-12">
+            <label for="shipNoteInput">3. Ghi chú chuyến xuất (Hiển thị thay thế khi không có Công trình)</label>
+            <input id="shipNoteInput" type="text" class="input" placeholder="VD: Xuất vật tư lẻ dự phòng / Điều chuyển kho..." />
+          </div>
+          <div class="field col-6">
+            <label for="shipVehicleInput">4. Tên Xe / Biển số xe *</label>
+            <input id="shipVehicleInput" type="text" class="input" placeholder="VD: Xe S2 (hoặc 51C-123.45)" />
+          </div>
+          <div class="field col-6">
+            <label for="shipCodeInput">5. Mã Kiện trên xe *</label>
+            <input id="shipCodeInput" type="text" class="input mono" placeholder="VD: Kien-01" />
+          </div>
+          <div class="field col-6">
+            <label for="shipStaffInput">Người phụ trách xuất</label>
+            <input id="shipStaffInput" type="text" class="input" placeholder="VD: Nguyễn Văn A" />
+          </div>
+          <div class="field col-6">
+            <label for="shipPrefixInput">Tiền tố mã vật tư mặc định</label>
+            <input id="shipPrefixInput" type="text" class="input mono" placeholder="VD: VT" value="VT" />
+          </div>
+          <div class="field col-12">
+            <label for="folderNamingSelect">Quy tắc đặt tên thư mục vật tư bên trong kiện</label>
+            <select id="folderNamingSelect" class="select">
+              <option value="id_only">0001 (Gọn chuẩn theo STT)</option>
+              <option value="id_code">0001_Mã-VT (Nhìn tên folder biết ngay Mã VT)</option>
+              <option value="id_code_name">0001_Mã-VT_Tên-VT (Đầy đủ Mã & Tên trên folder)</option>
+            </select>
+          </div>
+          <div class="field col-12" id="initialCountWrap">
+            <label for="shipInitialCount">Số lượng vật tư của kiện này (VD: 30, 40, 50... hoặc nhập 0 để vừa bốc hàng vừa thêm)</label>
+            <input id="shipInitialCount" type="number" min="0" max="2000" value="30" class="input" />
+          </div>
+          <input id="shipBatchInput" type="hidden" />
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnDeleteShipment" class="btn btn-danger-outline" style="margin-right:auto;display:none">🗑️ Xóa xe/kiện này</button>
+        <button class="btn btn-outline" data-close-modal="modalShipment">Hủy</button>
+        <button id="btnSaveShipment" class="btn btn-primary">💾 Lưu Vào Cây Thư Mục</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL: IMPORT / GENERATE ITEMS ======================= -->
+  <div id="modalImport" class="modal-backdrop">
+    <div class="modal-box">
+      <div class="modal-header">
+        <span>📋 Nạp Danh Sách Vật Tư Vào Kiện Hàng</span>
+        <button class="btn btn-outline btn-sm" data-close-modal="modalImport">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="import-tabs">
+          <button class="import-tab active" data-itab="auto">⚡ Tạo tự động (0001..0050)</button>
+          <button class="import-tab" data-itab="file">📂 Nhập File Excel / CSV</button>
+          <button class="import-tab" data-itab="paste">📋 Copy-Paste từ Excel</button>
+        </div>
+
+        <!-- Mode: Replace vs Append -->
+        <div style="margin-bottom:12px;padding:8px 10px;background:#f1f5f9;border-radius:6px;display:flex;gap:16px;align-items:center;font-size:12.5px">
+          <strong>Chế độ nạp:</strong>
+          <label style="cursor:pointer"><input type="radio" name="importMode" value="replace" checked /> Thay thế danh sách hiện tại</label>
+          <label style="cursor:pointer"><input type="radio" name="importMode" value="append" /> Nối tiếp vào cuối danh sách</label>
+        </div>
+
+        <!-- Tab 1: Auto generate by count -->
+        <div id="itab-auto" class="itab-pane">
+          <div class="form-grid">
+            <div class="field col-6">
+              <label for="genCountInput">Số lượng danh mục vật tư cần tạo</label>
+              <input id="genCountInput" type="number" min="1" max="1000" value="50" class="input" />
+            </div>
+            <div class="field col-6">
+              <label for="genPrefixInput">Tiền tố Mã Barcode (VD: VT → VT-0001)</label>
+              <input id="genPrefixInput" type="text" value="VT" class="input mono" />
+            </div>
+          </div>
+          <p style="font-size:12px;color:var(--text-muted);margin:10px 0 0">
+            Ứng dụng sẽ tự sinh cây thư mục từ <code>0001</code> đến số lượng bạn chọn (ví dụ <code>0050</code>), kèm mã barcode tương ứng để bạn bắt đầu chụp ảnh ngay.
+          </p>
+          <div style="margin-top:14px;text-align:right">
+            <button id="btnRunAutoGen" class="btn btn-primary">⚡ Tạo Danh Sách Ngay</button>
+          </div>
+        </div>
+
+        <!-- Tab 2: Upload Excel / CSV / JSON Backup -->
+        <div id="itab-file" class="itab-pane" style="display:none">
+          <label id="excelDropZone" class="drop-zone" style="display:block">
+            <div style="font-size:28px;margin-bottom:6px">📥</div>
+            <div style="font-weight:700;font-size:14px;margin-bottom:4px">Kéo thả hoặc Chọn file Excel (.xlsx), CSV (.csv) hoặc Backup (.json)</div>
+            <div style="font-size:12px;color:var(--text-light)">
+              • Nếu file Excel có cột <strong>"Mã kiện / Số kiện"</strong> → tự động tách thành nhiều kiện hàng!<br/>
+              • Nếu chọn file <strong>du_lieu_kien_hang.json</strong> → khôi phục toàn bộ kiện hàng kèm ảnh chụp!
+            </div>
+            <input id="inpExcelFile" type="file" accept=".xlsx,.xls,.csv,.tsv,.txt,.json" style="display:none" />
+          </label>
+          <div style="margin-top:12px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+            <div style="display:flex;gap:6px">
+              <button id="btnDownloadSampleCsv" class="btn btn-outline btn-sm">⬇️ Mẫu 1 Kiện</button>
+              <button id="btnDownloadMultiCrateCsv" class="btn btn-outline btn-sm">⬇️ Mẫu Nhiều Kiện (Tự tách kiện)</button>
+            </div>
+            <span id="importFileStatus" style="font-size:12px;color:var(--primary);font-weight:600"></span>
+          </div>
+        </div>
+
+        <!-- Tab 3: Direct Paste from Excel -->
+        <div id="itab-paste" class="itab-pane" style="display:none">
+          <div class="field">
+            <label for="txtPasteExcel">Bôi đen các dòng trong Excel nhấn Ctrl+C rồi dán (Ctrl+V) vào ô dưới đây:</label>
+            <textarea
+              id="txtPasteExcel"
+              class="textarea"
+              rows="7"
+              placeholder="Mã VT&#9;Tên vật tư&#9;Quy cách&#9;Số lượng&#9;ĐVT&#10;VT-01&#9;Bu lông M10&#9;Inox 304&#9;50&#9;con&#10;VT-02&#9;Cảm biến Omron&#9;24VDC&#9;4&#9;cái"
+            ></textarea>
+          </div>
+          <div style="margin-top:12px;text-align:right">
+            <button id="btnRunPasteImport" class="btn btn-primary">📋 Nạp Dữ Liệu Vừa Dán</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL: MULTI-CRATE / BATCH MANAGER ======================= -->
+  <div id="modalCrateManager" class="modal-backdrop">
+    <div class="modal-box" style="max-width:920px">
+      <div class="modal-header">
+        <span>📦 Quản Lý Toàn Bộ Các Kiện Hàng & Đợt Xuất Kho</span>
+        <button class="btn btn-outline btn-sm" data-close-modal="modalCrateManager">✕</button>
+      </div>
+      <div class="modal-body">
+        <!-- Global Multi-Crate Summary -->
+        <div class="crate-summary-bar" id="crateSummaryBar"></div>
+
+        <!-- Toolbar: Filter by Batch + Search + Bulk Actions -->
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:12px">
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap">
+            <select id="crateBatchFilter" class="select" style="width:auto;min-width:170px">
+              <option value="__ALL__">Tất cả Đợt / Lô xuất</option>
+            </select>
+            <input id="crateSearchInput" type="text" class="input" style="width:245px" placeholder="🔍 Tìm kiện, khách, hoặc tên/mã VT bên trong..." />
+          </div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap">
+            <button id="btnPullFromTeamDrive" class="btn btn-outline btn-sm" title="Xem & tải các kiện hàng do đồng nghiệp khác trong team đã đẩy lên Google Drive">📥 Kéo Kiện Từ Drive Team</button>
+            <button id="btnToggleBulkCreate" class="btn btn-outline btn-sm">⚡ Tạo Loạt Kiện</button>
+            <button id="btnNewCrateFromMgr" class="btn btn-primary btn-sm">+ Thêm 1 Kiện</button>
+            <button id="btnImportMultiExcelFromMgr" class="btn btn-warning btn-sm">📂 Nhập Excel/JSON</button>
+            <button id="btnSyncAllCratesDrive" class="btn btn-drive btn-sm">☁️ Đẩy Các Kiện Lên Drive</button>
+            <button id="btnExportAllCratesZip" class="btn btn-dark btn-sm">🗜️ ZIP Tất Cả</button>
+          </div>
+        </div>
+
+        <!-- Collapsible Team Remote Drive Crates Panel -->
+        <div id="teamDriveBox" style="display:none;background:#f0fdf4;border:1px solid #86efac;border-radius:8px;padding:12px;margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <strong style="color:#166534">☁️ Danh sách Kiện Hàng của Team trên Google Drive ("Xuất Hàng")</strong>
+            <button id="btnCloseTeamDriveBox" class="btn btn-outline btn-sm">Đóng</button>
+          </div>
+          <div id="teamDriveListContent" style="max-height:180px;overflow-y:auto;font-size:12.5px"></div>
+        </div>
+
+        <!-- Collapsible Bulk Crate Generator -->
+        <div id="bulkCreateBox" style="display:none;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px;padding:12px;margin-bottom:12px">
+          <div style="font-weight:800;margin-bottom:8px;color:#0369a1">⚡ Tạo Hàng Loạt Kiện Hàng Cùng Lúc (Ví dụ: KIEN-001 đến KIEN-020)</div>
+          <div class="form-grid">
+            <div class="field col-3">
+              <label for="bulkBatchName">Tên Đợt / Lô xuất</label>
+              <input id="bulkBatchName" type="text" class="input mono" placeholder="LO-2026-12-15" />
+            </div>
+            <div class="field col-3">
+              <label for="bulkCratePrefix">Tiền tố Mã Kiện</label>
+              <input id="bulkCratePrefix" type="text" class="input mono" value="KIEN-" />
+            </div>
+            <div class="field col-2">
+              <label for="bulkStartNum">Từ số</label>
+              <input id="bulkStartNum" type="number" min="1" value="1" class="input" />
+            </div>
+            <div class="field col-2">
+              <label for="bulkCrateCount">Số lượng kiện</label>
+              <input id="bulkCrateCount" type="number" min="1" max="200" value="10" class="input" />
+            </div>
+            <div class="field col-2">
+              <label for="bulkItemsPerCrate">Số VT/kiện (0=động)</label>
+              <input id="bulkItemsPerCrate" type="number" min="0" max="500" value="0" class="input" title="Nhập 0 nếu mỗi kiện có số vật tư khác nhau sẽ thêm trong lúc đóng gói" />
+            </div>
+            <div class="field col-8">
+              <label for="bulkCustomer">Khách hàng / Dự án chung</label>
+              <input id="bulkCustomer" type="text" class="input" placeholder="VD: Dự án Nhà máy B" />
+            </div>
+            <div class="field col-4" style="display:flex;align-items:flex-end;justify-content:flex-end;gap:6px">
+              <button id="btnCancelBulkCreate" class="btn btn-outline btn-sm">Ẩn</button>
+              <button id="btnRunBulkCreate" class="btn btn-primary btn-sm">⚡ Tạo Loạt Kiện Ngay</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Crates Table -->
+        <div class="crate-table-wrap">
+          <table class="crate-table">
+            <thead>
+              <tr>
+                <th>Đợt / Lô</th>
+                <th>Mã Kiện Hàng</th>
+                <th>Khách / Dự Án</th>
+                <th style="text-align:center">Số Vật Tư</th>
+                <th style="width:155px">Tiến Độ Chụp Ảnh</th>
+                <th style="text-align:center">Google Drive</th>
+                <th style="text-align:right">Thao Tác</th>
+              </tr>
+            </thead>
+            <tbody id="crateTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL: EXCEL-LIKE QUICK TABLE EDITOR ======================= -->
+  <div id="modalQuickTable" class="modal-backdrop">
+    <div class="modal-box" style="max-width:1020px">
+      <div class="modal-header">
+        <span>📝 Bảng Sửa Nhanh Danh Mục Vật Tư (<span id="quickTableCrateLabel">KIEN-001</span>)</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          <button id="btnQuickTableAddRow" class="btn btn-primary btn-sm">+ Thêm dòng cuối</button>
+          <button class="btn btn-outline btn-sm" data-close-modal="modalQuickTable">✓ Xong & Đóng</button>
+        </div>
+      </div>
+      <div class="modal-body" style="padding:0">
+        <div style="max-height:70vh;overflow-y:auto">
+          <table class="crate-table" id="quickEditTable">
+            <thead>
+              <tr>
+                <th style="width:72px">Folder</th>
+                <th style="width:140px">Mã VT (Barcode)</th>
+                <th>Tên Vật Tư</th>
+                <th style="width:140px">Quy Cách / SN</th>
+                <th style="width:85px">SL YC</th>
+                <th style="width:85px">SL Xuất</th>
+                <th style="width:78px">ĐVT</th>
+                <th style="width:160px">Ghi Chú</th>
+                <th style="width:75px;text-align:center">Ảnh</th>
+              </tr>
+            </thead>
+            <tbody id="quickTableBody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL: MOVE ITEM TO ANOTHER CRATE ======================= -->
+  <div id="modalMoveItem" class="modal-backdrop">
+    <div class="modal-box" style="max-width:440px">
+      <div class="modal-header">
+        <span>📦➡️ Chuyển Vật Tư Sang Kiện Hàng Khác</span>
+        <button class="btn btn-outline btn-sm" data-close-modal="modalMoveItem">✕</button>
+      </div>
+      <div class="modal-body">
+        <p id="moveItemDesc" style="margin:0 0 10px;font-size:13px;color:var(--text-muted)"></p>
+        <div class="field">
+          <label for="selMoveTargetCrate">Chọn Kiện Hàng Đích:</label>
+          <select id="selMoveTargetCrate" class="select"></select>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close-modal="modalMoveItem">Hủy</button>
+        <button id="btnConfirmMoveItem" class="btn btn-primary">📦➡️ Chuyển Ngay</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL: GLOBAL DATA RETRIEVAL & AUDIT CENTER ======================= -->
+  <div id="modalGlobalSearch" class="modal-backdrop">
+    <div class="modal-box" style="max-width:1120px;max-height:92vh">
+      <div class="modal-header">
+        <span>🔎 Trung Tâm Truy Xuất & Đối Soát Dữ Liệu Toàn Kho (Xuyên Mọi Kiện Hàng)</span>
+        <div style="display:flex;gap:6px;align-items:center">
+          <label class="btn btn-outline btn-sm" style="cursor:pointer;margin:0" title="Tải ảnh Barcode / QR khách gửi lên để tự giải mã & tìm đúng kiện hàng (Hoặc nhấn Ctrl+V dán ảnh)">
+            🧬 Giải Mã Ảnh Barcode/QR
+            <input id="inpDecodeBarcodeImg" type="file" accept="image/*" style="display:none" />
+          </label>
+          <button id="btnExportSearchCsv" class="btn btn-success btn-sm" title="Xuất danh sách kết quả đang lọc ra file Excel (.CSV)">📊 Xuất Excel Kết Quả</button>
+          <button class="btn btn-outline btn-sm" data-close-modal="modalGlobalSearch">✕ Đóng</button>
+        </div>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:10px">
+        <!-- Multi-Criteria Instant Filter Bar -->
+        <div class="gs-filter-grid">
+          <input id="gsQueryInput" type="text" class="input" placeholder="🔍 Gõ Mã VT, Tên vật tư, Số Serial, Mã kiện, Khách hàng, Người chụp, hoặc dán chuỗi mã vạch..." autocomplete="off" />
+          <select id="gsBatchSelect" class="select">
+            <option value="__ALL__">Tất cả Đợt / Lô xuất</option>
+          </select>
+          <select id="gsStatusSelect" class="select">
+            <option value="all">Tất cả trạng thái</option>
+            <option value="issue">⚠️ Chỉ mục Thiếu / Lỗi QC</option>
+            <option value="nophoto">📷 Chưa chụp ảnh</option>
+            <option value="hasphoto">🖼️ Đã có ảnh bằng chứng</option>
+            <option value="ok">✅ Đạt QC (OK)</option>
+          </select>
+          <input id="gsDateFrom" type="date" class="input" title="Từ ngày xuất" />
+          <input id="gsDateTo" type="date" class="input" title="Đến ngày xuất" />
+          <button id="btnResetGlobalSearch" class="btn btn-outline btn-sm">↺ Xóa lọc</button>
+        </div>
+
+        <div id="gsDecodedBanner" style="display:none;background:#f0fdf4;border:1px solid #86efac;color:#166534;padding:8px 12px;border-radius:6px;font-size:12.5px"></div>
+
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12px;color:var(--text-muted)">
+          <span id="gsStatsText">Đang quét dữ liệu...</span>
+          <span>💡 Mẹo: Bạn có thể nhấn <strong>Ctrl + V</strong> để dán trực tiếp ảnh chụp mã vạch từ Zalo vào cửa sổ này!</span>
+        </div>
+
+        <!-- Split View: Results Table + Instant Evidence Preview Pane -->
+        <div class="gs-split-pane">
+          <div class="crate-table-wrap" style="max-height:48vh;flex:1">
+            <table class="crate-table">
+              <thead>
+                <tr>
+                  <th>Kiện / Đợt</th>
+                  <th style="width:66px">Folder</th>
+                  <th>Thông Tin Vật Tư & Serial</th>
+                  <th style="text-align:center;width:95px">SL Xuất/YC</th>
+                  <th style="text-align:center;width:85px">QC / Ảnh</th>
+                  <th style="width:130px">Người & Giờ Chụp</th>
+                  <th style="text-align:right;width:185px">Truy Xuất Nhanh</th>
+                </tr>
+              </thead>
+              <tbody id="gsResultsBody"></tbody>
+            </table>
+          </div>
+
+          <!-- Instant In-Place Evidence Drawer (No need to close search modal!) -->
+          <div id="gsEvidencePane" class="gs-evidence-pane" style="display:none">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+              <strong id="gsEvTitle" style="font-size:13px">👁️ Hồ sơ bằng chứng</strong>
+              <button id="btnCloseGsEvidence" class="btn btn-outline btn-sm">✕</button>
+            </div>
+            <div id="gsEvMeta" style="font-size:12px;color:var(--text-muted);margin-bottom:8px;line-height:1.45"></div>
+            <div id="gsEvPhotos" class="gs-ev-photos"></div>
+            <div style="margin-top:8px;text-align:center">
+              <img id="gsEvBarcodeImg" src="" alt="Barcode" style="max-width:100%;max-height:125px;border:1px solid #cbd5e1;border-radius:4px" />
+            </div>
+            <div style="display:flex;gap:6px;margin-top:10px">
+              <button id="btnGsEvDownloadAll" class="btn btn-primary btn-sm" style="flex:1">⬇️ Tải Bộ Ảnh + Barcode</button>
+              <button id="btnGsEvCopyProof" class="btn btn-outline btn-sm">📋 Copy Zalo</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= MODAL: GOOGLE DRIVE CONNECTION ======================= -->
+  <div id="modalGDrive" class="modal-backdrop">
+    <div class="modal-box" style="max-width:620px">
+      <div class="modal-header">
+        <span>☁️ Kết Nối Cây Thư Mục Lên Google Drive</span>
+        <button class="btn btn-outline btn-sm" data-close-modal="modalGDrive">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-grid">
+          <div class="field col-12">
+            <label for="inpDriveFolderUrl">Thư mục Google Drive đích (Đã điền sẵn thư mục của bạn)</label>
+            <div style="display:flex;gap:6px">
+              <input
+                id="inpDriveFolderUrl"
+                type="text"
+                class="input mono"
+                value="https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR"
+              />
+              <a
+                id="lnkVerifyDriveFolder"
+                href="https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-outline"
+                style="text-decoration:none"
+              >↗️ Mở Folder</a>
+            </div>
+          </div>
+
+          <div class="field col-12">
+            <label for="inpAppsScriptUrl">Đường dẫn Web App Cầu Nối (Google Apps Script URL) *</label>
+            <input
+              id="inpAppsScriptUrl"
+              type="text"
+              class="input mono"
+              placeholder="https://script.google.com/macros/s/AKfycb.../exec"
+            />
+          </div>
+
+          <div class="field col-12">
+            <label class="check-item" style="font-weight:700;background:#f0fdf4;border:1px solid #bbf7d0;padding:8px 10px;border-radius:6px">
+              <input type="checkbox" id="chkDriveAutoUpload" checked />
+              Tự động tạo folder & đẩy ảnh + mã vạch lên Google Drive ngay mỗi khi bấm chụp
+            </label>
+          </div>
+        </div>
+
+        <div id="driveTestResultBox" style="margin-top:10px;display:none;padding:9px 12px;border-radius:6px;font-size:12.5px;font-weight:600"></div>
+
+        <!-- 1-Minute Setup Guide -->
+        <div style="margin-top:14px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px;font-size:12.5px;line-height:1.55">
+          <div style="font-weight:800;color:#0f172a;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
+            <span>⚡ Hướng dẫn lấy link Web App (Chỉ làm 1 lần duy nhất - 1 phút):</span>
+            <div style="display:flex;gap:6px">
+              <button id="btnCopyAppsScript" class="btn btn-primary btn-sm">📋 1. Copy Mã Cầu Nối</button>
+              <a href="https://script.google.com/home/start" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration:none">↗️ 2. Mở script.google.com</a>
+            </div>
+          </div>
+          <ol style="margin:6px 0 0;padding-left:18px;color:#334155">
+            <li>Nhấn nút <strong>"1. Copy Mã Cầu Nối"</strong> ở trên (mã đã gắn sẵn ID folder <code>1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR</code>), sau đó mở <strong>script.google.com</strong> (bằng tài khoản Google có quyền ghi vào folder này) → Chọn <strong>Dự án mới</strong>.</li>
+            <li>Xóa mã cũ trong khung soạn thảo, nhấn <code>Ctrl + V</code> dán mã vừa copy vào → Nhấn <code>Ctrl + S</code> để lưu.</li>
+            <li>Nhấn nút <strong>Triển khai (Deploy)</strong> ở góc phải trên → <strong>Tùy chọn triển khai mới (New deployment)</strong> → Chọn loại <strong>Ứng dụng web (Web app)</strong>:
+              <br/>• <em>Thực thi dưới dạng:</em> <strong>Tôi (Me)</strong> &nbsp;|&nbsp; <em>Ai có quyền truy cập:</em> <strong>Bất kỳ ai (Anyone)</strong>.</li>
+            <li>Nhấn <strong>Triển khai</strong> → Cấp quyền truy cập Drive → Copy đường link <code>https://script.google.com/macros/s/.../exec</code> dán vào ô phía trên và bấm <strong>Kiểm Tra & Lưu Kết Nối</strong>!</li>
+          </ol>
+          <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;color:#475569;font-size:11.5px">
+            💡 <strong>Cách thay thế (nếu máy đã cài Google Drive for Desktop):</strong> Bạn có thể bấm nút <strong>"Ổ cứng"</strong> trên thanh công cụ và chọn trực tiếp thư mục này trong ổ đĩa <code>G:\My Drive\...</code> để lưu trực tiếp từ máy tính.
+          </div>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button id="btnSyncLocalDiskFromModal" class="btn btn-outline" style="margin-right:auto" title="Lưu toàn bộ cây thư mục ra ổ cứng máy tính">💾 Lưu Ra Ổ Cứng Máy</button>
+        <button class="btn btn-outline" data-close-modal="modalGDrive">Đóng</button>
+        <button id="btnTestAndSaveDrive" class="btn btn-success">🔌 Kiểm Tra & Lưu Kết Nối</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ======================= ENHANCED LIGHTBOX WITH PREV/NEXT & EVIDENCE DOWNLOAD ======================= -->
+  <div id="lightbox" class="lightbox">
+    <img id="lightboxImg" src="" alt="Preview" />
+    <div id="lightboxCaption" class="lightbox-caption"></div>
+    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;justify-content:center">
+      <button class="btn btn-dark" id="btnLbPrev">◀ Ảnh trước</button>
+      <button class="btn btn-dark" id="btnLbNext">Ảnh sau ▶</button>
+      <a class="btn btn-primary" id="btnLbDownload" href="#" download="anh_bang_chung.jpg" style="text-decoration:none">⬇️ Tải Ảnh Bằng Chứng</a>
+      <button class="btn btn-outline" id="btnCloseLightbox">✕ Đóng (Esc)</button>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container"></div>
+
+  <!-- Scripts (100% Local & Offline Ready) -->
+  <script src="qrcode-gen.js"></script>
+  <script src="code128.js"></script>
+  <script src="zip-builder.js"></script>
+  <script src="db.js"></script>
+  <script src="excel-csv.js"></script>
+  <script src="report-exporter.js"></script>
+  <script src="gdrive-sync.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+{
+  "name": "Xuất Hàng Pro — Công Trình & Barcode",
+  "short_name": "Xuất Hàng Pro",
+  "description": "Ứng dụng chụp ảnh xuất vật tư công trình, cây thư mục Google Drive, Timemark & Barcode",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "orientation": "any"
+}
