@@ -352,7 +352,13 @@
   function refreshDrivePillUI(customStatus) {
     const pill = $("btnDriveSettings");
     const txt = $("driveStatusText");
+    const unconfBanner = $("unconfiguredDriveBanner");
     if (!pill || !txt || !window.GDriveSync) return;
+
+    const configured = window.GDriveSync.isConfigured();
+    if (unconfBanner) {
+      unconfBanner.style.display = configured ? "none" : "flex";
+    }
 
     pill.classList.remove("connected", "uploading", "error");
     if (customStatus) {
@@ -363,7 +369,7 @@
     }
 
     const cfg = window.GDriveSync.getConfig();
-    if (window.GDriveSync.isConfigured()) {
+    if (configured) {
       pill.classList.add("connected");
       txt.textContent = `☁️ Drive+Sheet${cfg.autoUpload ? " (Auto)" : ""}`;
     } else {
@@ -479,11 +485,14 @@
       container.innerHTML = `
         <div style="padding:26px 14px;text-align:center;background:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:10px;margin-top:6px">
           <div style="font-size:32px;margin-bottom:8px">🚚</div>
-          <div style="font-weight:800;font-size:13.5px;color:#0f172a;margin-bottom:6px">Hệ thống đang trống sạch (0 dữ liệu mẫu)</div>
+          <div style="font-weight:800;font-size:13.5px;color:#0f172a;margin-bottom:6px">Chưa có chuyến xe nào trên thiết bị này</div>
           <div style="font-size:12px;color:#64748b;margin-bottom:14px;line-height:1.5">
-            Sẵn sàng cho bạn chạy thực nghiệm.<br/>Hãy tạo chuyến xe / công trình đầu tiên để bắt đầu!
+            Tạo chuyến xe mới để bắt đầu chụp, hoặc kéo các chuyến xe đã chụp từ điện thoại / Google Drive về máy này:
           </div>
-          <button type="button" class="btn btn-primary" data-empty-create="1">➕ Tạo Chuyến Xe / Công Trình</button>
+          <div style="display:flex;flex-direction:column;gap:8px;align-items:center">
+            <button type="button" class="btn btn-primary" data-empty-create="1">➕ Tạo Chuyến Xe / Công Trình</button>
+            <button type="button" class="btn btn-outline btn-sm" data-empty-pull-drive="1">☁️🔄 Kéo Xe &amp; Ảnh Từ Google Drive Về Máy</button>
+          </div>
         </div>
       `;
       return;
@@ -1982,7 +1991,126 @@
     await persistCurrentShipment(true);
     playBeep(1150, 150);
     renderAll();
-    showToast(`🔒 Đã chốt & niêm phong kiện "${ship.code}"!`, "success");
+
+    // Auto-push locked crate to Google Drive & Google Sheet (or warn if Bridge URL isn't connected yet!)
+    if (window.GDriveSync && window.GDriveSync.isConfigured()) {
+      showToast(`🔒 Đã khóa kiện "${ship.code}" — Đang tự động đẩy Ảnh lên Drive & Dữ liệu vào Google Sheet...`, "info");
+      try {
+        await window.GDriveSync.syncFullShipmentToDrive(
+          ship,
+          (step, total, label) => {
+            refreshDrivePillUI({ state: "uploading", text: `Chốt ${step}/${total} (${label})` });
+          },
+          "",
+          false
+        );
+        upsertSummaryInList(window.StorageDB.extractSummary(ship));
+        refreshDrivePillUI({ state: "connected", text: "Đã chốt & lưu Drive+Sheet ✓" });
+        renderAll();
+        showToast(`🎉 Đã chốt & lưu toàn bộ Ảnh + Mã vạch Xe + Google Sheet cho "${ship.vehicle || ship.code}"!`, "success");
+      } catch (err) {
+        refreshDrivePillUI({ state: "error", text: "Chờ đồng bộ lại" });
+        showToast(`⚠️ Đã khóa kiện nhưng lỗi mạng khi đẩy Drive/Sheet: ${err.message}`, "error");
+      }
+    } else {
+      showToast(`⚠️ Đã khóa trên máy này, NHƯNG chưa lên Google Drive & Sheet vì chưa gắn Cầu Nối!`, "error");
+      if ($("btnDriveSettings")) $("btnDriveSettings").click();
+    }
+  }
+
+  let isBidirectionalSyncRunning = false;
+  async function syncBidirectionalWithDrive(opts = {}) {
+    const { pushUnsynced = true, pullRemote = true, quiet = false } = opts;
+    if (!window.GDriveSync || !window.GDriveSync.isConfigured() || isBidirectionalSyncRunning) {
+      return { pushed: 0, pulled: 0 };
+    }
+    isBidirectionalSyncRunning = true;
+    let pushedCount = 0;
+    let pulledCount = 0;
+
+    try {
+      // 1. Push any local unsynced crates (e.g. crates photographed offline or before connecting Bridge!)
+      if (pushUnsynced && state.summaries.length > 0) {
+        const unsynced = state.summaries.filter((s) => !s.driveShipmentFolderUrl || (s.dirtyCount && s.dirtyCount > 0));
+        if (unsynced.length > 0) {
+          if (!quiet) showToast(`☁️ Đang tự động đẩy ${unsynced.length} chuyến xe trên máy này lên Google Drive & Sheet...`, "info");
+          await window.GDriveSync.syncMultipleShipmentsToDrive(
+            unsynced,
+            (cIdx, cTotal, crateCode, step, total) => {
+              refreshDrivePillUI({ state: "uploading", text: `Đẩy ${cIdx}/${cTotal} (${crateCode}: ${step}/${total})` });
+            }
+          );
+          pushedCount = unsynced.length;
+          state.summaries = await window.StorageDB.getAllShipmentSummaries();
+          if (state.currentShipment) {
+            state.currentShipment = await window.StorageDB.getShipmentById(state.currentShipment.id);
+          }
+        }
+      }
+
+      // 2. Pull any remote crates from Google Drive onto this device (so PC sees what Phone shot!)
+      if (pullRemote) {
+        if (!quiet && pushedCount === 0) {
+          refreshDrivePillUI({ state: "uploading", text: "Đang kiểm tra Drive..." });
+        }
+        const remoteCrates = await window.GDriveSync.listRemoteCrates();
+        for (let i = 0; i < remoteCrates.length; i++) {
+          const rc = remoteCrates[i];
+          if (!rc || !rc.jsonFileId) continue;
+          const localByFolder = state.summaries.find((s) => s.driveShipmentFolderId && s.driveShipmentFolderId === rc.folderId);
+          const localByName = !localByFolder
+            ? state.summaries.find((s) =>
+                window.ReportExporter.getShipmentRootName(s) === rc.folderName &&
+                window.ReportExporter.getBatchFolderName(s) === (rc.batchGroup || "")
+              )
+            : null;
+          const matchedLocal = localByFolder || localByName;
+          const remoteTs = rc.updatedAt ? Date.parse(rc.updatedAt) : 0;
+          const shouldPull = !matchedLocal || (
+            (!matchedLocal.dirtyCount || matchedLocal.dirtyCount === 0) &&
+            remoteTs > (matchedLocal.updatedAt || 0) + 5000
+          );
+
+          if (shouldPull) {
+            refreshDrivePillUI({ state: "uploading", text: `Tải ${rc.folderName}...` });
+            const pulledShip = await window.GDriveSync.pullRemoteCrate(rc.jsonFileId);
+            if (!pulledShip.driveShipmentFolderId && rc.folderId) pulledShip.driveShipmentFolderId = rc.folderId;
+            if (!pulledShip.driveShipmentFolderUrl && rc.folderUrl) pulledShip.driveShipmentFolderUrl = rc.folderUrl;
+            const sum = await window.StorageDB.saveShipment(pulledShip);
+            upsertSummaryInList(sum);
+            pulledCount++;
+          }
+        }
+      }
+
+      if (pushedCount > 0 || pulledCount > 0) {
+        state.summaries = await window.StorageDB.getAllShipmentSummaries();
+        if (!state.currentShipment && state.summaries.length > 0) {
+          await loadAndSwitchShipment(state.summaries[0].id);
+        } else if (state.currentShipment) {
+          state.currentShipment = await window.StorageDB.getShipmentById(state.currentShipment.id);
+          renderAll();
+        }
+        refreshDrivePillUI({ state: "connected", text: "Đã đồng bộ ✓" });
+        if (!quiet || pulledCount > 0 || pushedCount > 0) {
+          const parts = [];
+          if (pushedCount > 0) parts.push(`đẩy ${pushedCount} xe lên Drive+Sheet`);
+          if (pulledCount > 0) parts.push(`kéo ${pulledCount} xe từ Drive về máy`);
+          showToast(`☁️✓ Đồng bộ hoàn tất: Đã ${parts.join(" & ")}!`, "success");
+        }
+      } else {
+        refreshDrivePillUI();
+        if (!quiet) {
+          showToast("☁️ Dữ liệu trên máy đã khớp với Google Drive (Chưa có xe mới trên Drive).", "info");
+        }
+      }
+    } catch (err) {
+      refreshDrivePillUI();
+      if (!quiet) showToast("Lỗi đồng bộ Google Drive: " + err.message, "error");
+    } finally {
+      isBidirectionalSyncRunning = false;
+    }
+    return { pushed: pushedCount, pulled: pulledCount };
   }
 
   async function switchAdjacentCrate(delta) {
@@ -3507,6 +3635,27 @@
       if (state.currentShipment) window.ReportExporter.openHandoverPreview(state.currentShipment);
     });
 
+    function renderMobileBridgeShareQR() {
+      const box = $("mobileBridgeShareBox");
+      const qrCanvas = $("mobileBridgeQrCanvas");
+      if (!box || !qrCanvas || !window.GDriveSync) return;
+      if (!window.GDriveSync.isConfigured()) {
+        box.style.display = "none";
+        return;
+      }
+      const shareUrl = window.GDriveSync.buildShareableMobileLink();
+      if (!shareUrl) {
+        box.style.display = "none";
+        return;
+      }
+      box.style.display = "flex";
+      qrCanvas.width = 240;
+      qrCanvas.height = 240;
+      if (window.QRCodeEngine) {
+        window.QRCodeEngine.drawQROnContext(qrCanvas.getContext("2d"), shareUrl, 0, 0, 240, "#0f172a", "#ffffff");
+      }
+    }
+
     function openGDriveModal() {
       const cfg = window.GDriveSync.getConfig();
       const folderUrl = `https://drive.google.com/drive/folders/${cfg.folderId || window.GDriveSync.DEFAULT_FOLDER_ID}`;
@@ -3518,10 +3667,32 @@
       $("inpAppsScriptUrl").value = cfg.scriptUrl || "";
       $("chkDriveAutoUpload").checked = cfg.autoUpload !== false;
       $("driveTestResultBox").style.display = "none";
+      renderMobileBridgeShareQR();
       $("modalGDrive").classList.add("open");
     }
 
     $("btnDriveSettings").addEventListener("click", openGDriveModal);
+    if ($("btnConnectDriveFromBanner")) {
+      $("btnConnectDriveFromBanner").addEventListener("click", openGDriveModal);
+    }
+
+    if ($("btnCopyMobileBridgeLink")) {
+      $("btnCopyMobileBridgeLink").addEventListener("click", async () => {
+        const shareUrl = window.GDriveSync.buildShareableMobileLink($("inpAppsScriptUrl").value.trim());
+        if (!shareUrl) {
+          showToast("Hãy dán và lưu link Cầu Nối trước khi copy link cho điện thoại.", "error");
+          return;
+        }
+        await copyTextToClipboard(shareUrl, "📱 Đã copy Link Mở App Đã Gắn Sẵn Drive+Sheet! Gửi qua Zalo cho điện thoại bấm mở là tự đồng bộ ngay!");
+      });
+    }
+
+    if ($("btnPullDriveNowFromModal")) {
+      $("btnPullDriveNowFromModal").addEventListener("click", async () => {
+        $("modalGDrive").classList.remove("open");
+        await syncBidirectionalWithDrive({ pushUnsynced: true, pullRemote: true, quiet: false });
+      });
+    }
 
     $("inpDriveFolderUrl").addEventListener("input", (e) => {
       const fid = window.GDriveSync.extractFolderId(e.target.value);
@@ -3584,9 +3755,11 @@
         box.style.color = "#166534";
         box.textContent = `✅ Đã kết nối Folder Ảnh Drive "${info.folderName}" & Bảng tính Sheet "${info.sheetTitle || "Xuất Hàng"}"!`;
         refreshDrivePillUI();
+        renderMobileBridgeShareQR();
         renderFolderTree();
         playBeep(1040, 120);
         showToast(`☁️ Đã kết nối Drive "${info.folderName}" + Sheet "${info.sheetTitle || "Xuất Hàng"}"`, "success");
+        await syncBidirectionalWithDrive({ pushUnsynced: true, pullRemote: true, quiet: false });
       } catch (err) {
         box.style.display = "block";
         box.style.background = "#fee2e2";
@@ -3600,10 +3773,13 @@
     });
 
     $("btnSyncDriveNow").addEventListener("click", async (e) => {
-      if (!state.currentShipment) return;
       if (!window.GDriveSync.isConfigured()) {
         openGDriveModal();
-        showToast("Hãy dán link Cầu nối Google Drive để đồng bộ cây thư mục!", "info");
+        showToast("Hãy dán link Cầu nối Google Apps Script (1 lần duy nhất) để đồng bộ Ảnh lên Drive & Data vào Sheet!", "info");
+        return;
+      }
+      if (!state.currentShipment) {
+        await syncBidirectionalWithDrive({ pushUnsynced: false, pullRemote: true, quiet: false });
         return;
       }
 
@@ -3644,6 +3820,15 @@
     $("folderTreeContainer").addEventListener("click", async (e) => {
       if (e.target.closest("[data-empty-create]")) {
         $("btnNewShipment").click();
+        return;
+      }
+      if (e.target.closest("[data-empty-pull-drive]")) {
+        if (!window.GDriveSync.isConfigured()) {
+          openGDriveModal();
+          showToast("Hãy kết nối Cầu Nối Drive + Sheet trước để kéo dữ liệu từ điện thoại về!", "info");
+        } else {
+          await syncBidirectionalWithDrive({ pushUnsynced: true, pullRemote: true, quiet: false });
+        }
         return;
       }
       const switchCrateHeader = e.target.closest("[data-switch-crate]");
@@ -4421,6 +4606,17 @@
         state.currentShipment = null;
         state.selectedId = null;
         renderAll();
+      }
+
+      // Auto-sync across devices when Bridge is configured (or just connected via QR / ?bridge=... link!)
+      if (window.GDriveSync && window.GDriveSync.isConfigured()) {
+        const fromQr = window.GDriveSync.consumeJustConnectedViaUrl();
+        if (fromQr) {
+          showToast("☁️ Thiết bị đã tự động gắn Cầu Nối Drive + Sheet! Đang đồng bộ các chuyến xe...", "success");
+          await syncBidirectionalWithDrive({ pushUnsynced: true, pullRemote: true, quiet: false });
+        } else {
+          syncBidirectionalWithDrive({ pushUnsynced: true, pullRemote: true, quiet: true });
+        }
       }
     } catch (err) {
       console.error(err);

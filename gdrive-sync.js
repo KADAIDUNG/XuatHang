@@ -9,16 +9,19 @@
   const DEFAULT_FOLDER_URL = "https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR";
   const DEFAULT_SPREADSHEET_ID = "1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU";
   const DEFAULT_SPREADSHEET_URL = "https://docs.google.com/spreadsheets/d/1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU/edit";
+  const DEFAULT_SCRIPT_URL = "";
+  const LIVE_APP_BASE_URL = "https://kadaidung.github.io/XuatHang/";
   const SETTING_KEY = "gdriveConfig";
 
   let config = {
-    scriptUrl: "",
+    scriptUrl: DEFAULT_SCRIPT_URL,
     folderId: DEFAULT_FOLDER_ID,
     folderName: "Xuất Hàng",
     spreadsheetId: DEFAULT_SPREADSHEET_ID,
     sheetTitle: "Xuất Hàng",
     autoUpload: true
   };
+  let justConnectedViaUrl = false;
 
   const uploadQueue = [];
   let isProcessingQueue = false;
@@ -66,9 +69,42 @@
         config = Object.assign({}, config, saved);
         if (!config.folderId) config.folderId = DEFAULT_FOLDER_ID;
         if (!config.spreadsheetId) config.spreadsheetId = DEFAULT_SPREADSHEET_ID;
+        if (!config.scriptUrl && DEFAULT_SCRIPT_URL) config.scriptUrl = DEFAULT_SCRIPT_URL;
       }
     }
+
+    // Auto-import Bridge URL from QR / Shareable Link (?bridge=https://script.google.com/macros/s/.../exec)
+    if (typeof window !== "undefined" && window.location && window.location.search) {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const bridgeParam = (params.get("bridge") || "").trim();
+        if (bridgeParam && bridgeParam.startsWith("https://script.google.com/")) {
+          config.scriptUrl = bridgeParam;
+          justConnectedViaUrl = true;
+          if (window.StorageDB) {
+            await window.StorageDB.setSetting(SETTING_KEY, config);
+          }
+          params.delete("bridge");
+          const cleanQuery = params.toString();
+          const cleanUrl = window.location.pathname + (cleanQuery ? `?${cleanQuery}` : "") + (window.location.hash || "");
+          window.history.replaceState({}, document.title, cleanUrl);
+        }
+      } catch (_) {}
+    }
+
     return config;
+  }
+
+  function consumeJustConnectedViaUrl() {
+    const val = justConnectedViaUrl;
+    justConnectedViaUrl = false;
+    return val;
+  }
+
+  function buildShareableMobileLink(customScriptUrl) {
+    const sUrl = String(customScriptUrl || config.scriptUrl || "").trim();
+    if (!sUrl.startsWith("https://script.google.com/")) return "";
+    return `${LIVE_APP_BASE_URL}?bridge=${encodeURIComponent(sUrl)}`;
   }
 
   async function saveConfig(partial) {
@@ -756,6 +792,8 @@ function jsonResponse(obj) {
     saveConfig,
     getConfig,
     isConfigured,
+    consumeJustConnectedViaUrl,
+    buildShareableMobileLink,
     onStatusChange,
     onItemSynced,
     testConnection,

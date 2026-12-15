@@ -165,6 +165,10 @@
 
     <!-- 2. CENTER COLUMN: CAMERA CAPTURE, GALLERY & ITEM DETAILS -->
     <section class="panel panel-center mobile-active">
+      <div id="unconfiguredDriveBanner" class="unconfigured-drive-banner" style="display:none">
+        <span>⚠️ <strong>Chưa gắn Cầu Nối Drive + Sheet:</strong> Ảnh chụp mới chỉ lưu tạm trên thiết bị này (chưa lên Google Drive / Sheet &amp; chưa đồng bộ sang máy khác).</span>
+        <button type="button" id="btnConnectDriveFromBanner" class="btn btn-primary btn-sm">⚡ Kết nối Drive + Sheet (1 phút)</button>
+      </div>
       <div id="lockedCrateBanner" class="locked-banner" style="display:none">
         <span>🔒 Kiện hàng này đã được <strong>CHỐT & NIÊM PHONG</strong> (Chống chụp đè hoặc xóa nhầm).</span>
         <button id="btnUnlockFromBanner" class="btn btn-outline btn-sm">🔓 Mở khóa để sửa</button>
@@ -948,19 +952,33 @@
 
         <div id="driveTestResultBox" style="margin-top:10px;display:none;padding:9px 12px;border-radius:6px;font-size:12.5px;font-weight:600"></div>
 
+        <!-- QR Code & 1-Tap Mobile Sync Link (Appears automatically once Bridge URL is connected!) -->
+        <div id="mobileBridgeShareBox" style="display:none;margin-top:12px;padding:12px;background:#f0fdf4;border:1.5px solid #86efac;border-radius:8px;align-items:center;gap:14px;flex-wrap:wrap">
+          <canvas id="mobileBridgeQrCanvas" style="width:132px;height:132px;background:#fff;padding:4px;border:1px solid #bbf7d0;border-radius:6px;flex-shrink:0"></canvas>
+          <div style="flex:1;min-width:210px;font-size:12.5px;line-height:1.5">
+            <div style="font-weight:800;color:#166534;font-size:13.5px;margin-bottom:4px">📱 Quét QR này bằng Điện thoại để tự kết nối &amp; đẩy ảnh cũ lên Drive/Sheet!</div>
+            <div style="color:#15803d;margin-bottom:8px">Điện thoại không cần copy-paste mã dài: chỉ cần đưa Camera / Zalo quét mã QR bên cạnh (hoặc mở link bên dưới), các kiện đã chụp trên điện thoại sẽ tự động đồng bộ lên Google Drive, Google Sheet và Máy tính!</div>
+            <div style="display:flex;gap:6px;flex-wrap:wrap">
+              <button type="button" id="btnCopyMobileBridgeLink" class="btn btn-success btn-sm">📋 Copy Link Đã Gắn Sẵn Cho ĐT</button>
+              <button type="button" id="btnPullDriveNowFromModal" class="btn btn-outline btn-sm">🔄 Kéo dữ liệu từ Drive về máy này</button>
+            </div>
+          </div>
+        </div>
+
         <!-- 1-Minute Setup Guide -->
         <div style="margin-top:14px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:12px;font-size:12.5px;line-height:1.55">
           <div style="font-weight:800;color:#0f172a;margin-bottom:6px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px">
-            <span>⚡ Hướng dẫn lấy link Web App (Chỉ làm 1 lần duy nhất - 1 phút):</span>
+            <span>⚡ Hướng dẫn lấy link Cầu Nối ngay trên file Google Sheet Xuất Hàng (Chỉ làm 1 lần - 1 phút):</span>
             <div style="display:flex;gap:6px">
               <button id="btnCopyAppsScript" class="btn btn-primary btn-sm">📋 1. Copy Mã Cầu Nối</button>
-              <a href="https://script.google.com/home/start" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration:none">↗️ 2. Mở script.google.com</a>
+              <a href="https://docs.google.com/spreadsheets/d/1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU/edit" target="_blank" rel="noopener" class="btn btn-outline btn-sm" style="text-decoration:none">↗️ 2. Mở Sheet Xuất Hàng</a>
             </div>
           </div>
           <ol style="margin:6px 0 0;padding-left:18px;color:#334155">
-            <li>Nhấn nút <strong>"1. Copy Mã Cầu Nối"</strong> ở trên (mã đã gắn sẵn cả Folder Drive <code>1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR</code> &amp; Google Sheet <code>1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU</code>), sau đó mở <strong>script.google.com</strong> → dán mã vào &amp; nhấn <code>Ctrl + S</code>.</li>
-            <li>Nhấn <strong>Triển khai (Deploy)</strong> → <strong>Tùy chọn triển khai mới (New deployment)</strong> → Chọn loại <strong>Ứng dụng web (Web app)</strong> (Thực thi dưới dạng: <strong>Tôi</strong> | Quyền truy cập: <strong>Bất kỳ ai</strong>).</li>
-            <li>Cấp quyền Google Drive &amp; Google Sheets → Copy đường link <code>https://script.google.com/macros/s/.../exec</code> dán vào mục số 3 ở trên và bấm <strong>Kiểm Tra &amp; Lưu Kết Nối</strong>!</li>
+            <li>Nhấn nút <strong>"📋 1. Copy Mã Cầu Nối"</strong> ở trên.</li>
+            <li>Ở tab Google Sheet <strong>Xuất Hàng</strong>, bấm menu trên cùng <strong>Tiện ích mở rộng (Extensions)</strong> ➔ <strong>Apps Script</strong>, xóa vài dòng mặc định, dán toàn bộ mã vừa copy vào và nhấn <code>Ctrl + S</code>.</li>
+            <li>Nhấn nút xanh <strong>Triển khai (Deploy)</strong> (góc phải trên) ➔ <strong>Tùy chọn triển khai mới (New deployment)</strong> ➔ bấm biểu tượng bánh răng ⚙️ chọn <strong>Ứng dụng web (Web app)</strong> ➔ mục <em>Quyền truy cập (Who has access)</em> bắt buộc chọn <strong>Bất kỳ ai (Anyone)</strong> ➔ bấm <strong>Triển khai</strong> &amp; cấp quyền.</li>
+            <li>Copy đường link <code>https://script.google.com/macros/s/.../exec</code> dán vào ô <strong>số 3</strong> ở trên rồi bấm <strong>Kiểm Tra &amp; Lưu Kết Nối</strong> (sau đó quét mã QR hiện ra bằng điện thoại, hoặc gửi link đó cho trợ lý AI để gắn cứng vĩnh viễn cho mọi máy)!</li>
           </ol>
           <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;color:#475569;font-size:11.5px">
             💡 <strong>Cách thay thế (nếu máy đã cài Google Drive for Desktop):</strong> Bạn có thể bấm nút <strong>"Ổ cứng"</strong> trên thanh công cụ và chọn trực tiếp thư mục này trong ổ đĩa <code>G:\My Drive\...</code> để lưu trực tiếp từ máy tính.

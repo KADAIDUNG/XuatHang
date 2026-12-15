@@ -1301,6 +1301,20 @@ body {
   border-radius: 8px;
 }
 
+.unconfigured-drive-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 12px;
+  background: #fffbeb;
+  border-bottom: 2px solid #f59e0b;
+  color: #92400e;
+  font-size: 12px;
+  line-height: 1.45;
+}
+
 .camera-viewport.drag-over-zone,
 .photo-grid.drag-over-zone {
   outline: 3px dashed #0284c7;
