@@ -105,7 +105,7 @@
     </button>
     <button class="mob-tab" data-mob-tab="right">
       <span class="mob-tab-ico">🏷️</span>
-      <span>Mã Vạch</span>
+      <span>Mã Vạch Xe</span>
     </button>
     <button class="mob-tab" id="btnMobSearchTab" type="button">
       <span class="mob-tab-ico">🔎</span>
@@ -275,7 +275,7 @@
         <!-- ITEM METADATA FORM PLACED RIGHT BELOW CAMERA (ZERO SCROLL NEEDED BEFORE CAPTURE!) -->
         <div id="itemFormCard" class="form-card" style="margin-bottom:12px">
           <div class="section-subtitle" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
-            <span>📝 Kiểm đếm nhanh (Chỉnh SL trước khi chụp để Watermark & Barcode chuẩn 100%)</span>
+            <span>📝 Kiểm đếm nhanh (Chỉnh SL trước khi chụp để Timemark & Mã vạch xe chuẩn 100%)</span>
             <div style="display:flex;gap:5px;align-items:center">
               <button id="btnCopyItemProof" class="btn btn-outline btn-sm" title="Copy nhanh thông tin đối soát vật tư này để gửi Zalo/Email cho khách">📋 Copy đối soát</button>
               <button id="btnSpeakCurrentItem" class="btn btn-outline btn-sm" title="Đọc to tên & số lượng vật tư này">🔊 Đọc</button>
@@ -289,7 +289,7 @@
               <input id="inpFolderId" type="text" class="input mono" placeholder="0001" />
             </div>
             <div class="field col-5 mob-col-8">
-              <label for="inpItemCode">Mã vật tư (Barcode)</label>
+              <label for="inpItemCode">Mã vật tư</label>
               <input id="inpItemCode" type="text" class="input mono" placeholder="VT-0001" />
             </div>
             <div class="field col-4 mob-col-12">
@@ -351,51 +351,50 @@
       </div>
     </section>
 
-    <!-- 3. RIGHT COLUMN: BARCODE ENCODING ITEM INFO & QUANTITY -->
+    <!-- 3. RIGHT COLUMN: SINGLE MASTER BARCODE PER VEHICLE -->
     <section class="panel panel-right">
       <div class="panel-header">
-        <div class="panel-title">🏷️ Mã Vạch Lưu Vật Tư & Số Lượng</div>
-        <span style="font-size:11px;background:#dcfce7;color:#166534;padding:2px 7px;border-radius:99px;font-weight:700">Tự lưu Folder</span>
+        <div class="panel-title">🏷️ Mã Vạch Chuyến Xe (1 Mã / Xe)</div>
+        <span style="font-size:11px;background:#dcfce7;color:#166534;padding:2px 7px;border-radius:99px;font-weight:700">1 Mã / Xe</span>
       </div>
 
       <div class="panel-body">
         <div class="barcode-stage">
           <canvas id="barcodePreviewCanvas"></canvas>
-          <div id="barcodeFilenameHint" class="barcode-filename-hint">📁 0001/barcode_0001.png</div>
+          <div id="barcodeFilenameHint" class="barcode-filename-hint">📁 barcode_xe.png</div>
         </div>
 
         <div class="barcode-actions">
-          <button id="btnDownloadBarcode" class="btn btn-outline full">⬇️ Tải Riêng Ảnh Barcode PNG Này</button>
+          <button id="btnDownloadBarcode" class="btn btn-outline full">⬇️ Tải Ảnh Mã Vạch Chuyến Xe (.PNG)</button>
         </div>
 
         <div class="designer-group">
-          <div class="designer-group-title">🧬 Cấu hình dữ liệu mã hóa vào Barcode</div>
+          <div class="designer-group-title">🧬 Cấu hình Mã vạch tổng hợp của Chuyến xe</div>
           <div class="form-grid">
             <div class="field col-12">
-              <label for="selBarcodeType">Loại ảnh mã vạch lưu trong folder</label>
+              <label for="selBarcodeType">Loại ảnh mã vạch lưu ở thư mục gốc của Xe</label>
               <select id="selBarcodeType" class="select">
-                <option value="hybrid">Kết hợp: Sọc Code 128 + Mã QR (Khuyên dùng)</option>
-                <option value="code128">Mã vạch sọc Code 128 (Lưu Vật tư & Số lượng)</option>
-                <option value="qrcode">Mã QR 2D (Lưu đầy đủ Tiếng Việt & Số lượng)</option>
+                <option value="hybrid">Kết hợp: Sọc Code 128 + Mã QR Danh sách VT (Khuyên dùng)</option>
+                <option value="code128">Mã vạch sọc Code 128 (Tóm tắt Xe & Tổng SL)</option>
+                <option value="qrcode">Mã QR 2D (Lưu Công trình, Xe & Danh sách VT + SL)</option>
               </select>
             </div>
 
             <div class="field col-12" id="wrapPayloadFormat">
-              <label for="selPayloadFormat">Dữ liệu lưu trong sọc Code 128</label>
+              <label for="selPayloadFormat">Dữ liệu lưu trong sọc Code 128 của Xe</label>
               <select id="selPayloadFormat" class="select">
-                <option value="code_name_qty">Mã VT + Tên vật tư + Số lượng (VT-01|Ten|SL:10)</option>
-                <option value="code_qty">Mã VT + Số lượng (VT-01|SL:10-cai)</option>
-                <option value="full_1d">Mã kiện + Folder + Mã + Tên + Số lượng</option>
-                <option value="code_only">Chỉ Mã vật tư</option>
+                <option value="vehicle_summary">Ngày + Công trình/Ghi chú + Xe + Tổng VT & SL</option>
+                <option value="vehicle_short">Công trình/Ghi chú + Xe + Tổng VT & SL (Gọn)</option>
+                <option value="vehicle_code_only">Chỉ Tên Xe & Mã Kiện</option>
               </select>
             </div>
 
             <div class="field col-12" id="wrapQrStyle">
-              <label for="selQrStyle">Định dạng dữ liệu lưu trong mã QR</label>
+              <label for="selQrStyle">Định dạng dữ liệu lưu trong mã QR của Xe</label>
               <select id="selQrStyle" class="select">
-                <option value="lines">Tiếng Việt từng dòng (Quét điện thoại đọc ngay)</option>
+                <option value="lines">Tiếng Việt từng dòng: Xe + Danh sách VT & SL (Quét ĐT đọc ngay)</option>
                 <option value="pipe">Ngăn cách dấu | (Dễ đưa vào Excel / Máy quét)</option>
-                <option value="json">Định dạng JSON (Tích hợp phần mềm kho / ERP)</option>
+                <option value="json">Định dạng JSON cả chuyến xe (Tích hợp ERP / Kho)</option>
               </select>
             </div>
           </div>
@@ -403,13 +402,13 @@
           <div style="margin-top:8px" id="wrapShowInfoText">
             <label class="check-item">
               <input type="checkbox" id="chkShowInfoText" checked />
-              Hiển thị thông tin chữ & số lượng trên ảnh mã vạch
+              Hiển thị thông tin Công trình, Xe & Tổng SL trên ảnh mã vạch
             </label>
           </div>
         </div>
 
         <div class="designer-group">
-          <div class="designer-group-title">🔍 Dữ liệu bên trong mã vạch (Khi quét sẽ đọc ra)</div>
+          <div class="designer-group-title">🔍 Dữ liệu bên trong Mã vạch Xe (Khi quét sẽ đọc ra)</div>
           <div id="encodedPayloadPreview" class="txt-preview" style="max-height:135px;background:#1e293b;color:#86efac"></div>
         </div>
 
@@ -511,12 +510,12 @@
               <input id="genCountInput" type="number" min="1" max="1000" value="50" class="input" />
             </div>
             <div class="field col-6">
-              <label for="genPrefixInput">Tiền tố Mã Barcode (VD: VT → VT-0001)</label>
+              <label for="genPrefixInput">Tiền tố Mã Vật Tư (VD: VT → VT-0001)</label>
               <input id="genPrefixInput" type="text" value="VT" class="input mono" />
             </div>
           </div>
           <p style="font-size:12px;color:var(--text-muted);margin:10px 0 0">
-            Ứng dụng sẽ tự sinh cây thư mục từ <code>0001</code> đến số lượng bạn chọn (ví dụ <code>0050</code>), kèm mã barcode tương ứng để bạn bắt đầu chụp ảnh ngay.
+            Ứng dụng sẽ tự sinh cây thư mục từ <code>0001</code> đến số lượng bạn chọn (ví dụ <code>0050</code>), và tự gom vào <strong>1 mã vạch tổng hợp duy nhất của chuyến xe</strong>.
           </p>
           <div style="margin-top:14px;text-align:right">
             <button id="btnRunAutoGen" class="btn btn-primary">⚡ Tạo Danh Sách Ngay</button>
@@ -673,7 +672,7 @@
             <thead>
               <tr>
                 <th style="width:72px">Folder</th>
-                <th style="width:140px">Mã VT (Barcode)</th>
+                <th style="width:140px">Mã Vật Tư</th>
                 <th>Tên Vật Tư</th>
                 <th style="width:140px">Quy Cách / SN</th>
                 <th style="width:85px">SL YC</th>
@@ -782,7 +781,7 @@
               <img id="gsEvBarcodeImg" src="" alt="Barcode" style="max-width:100%;max-height:125px;border:1px solid #cbd5e1;border-radius:4px" />
             </div>
             <div style="display:flex;gap:6px;margin-top:10px">
-              <button id="btnGsEvDownloadAll" class="btn btn-primary btn-sm" style="flex:1">⬇️ Tải Bộ Ảnh + Barcode</button>
+              <button id="btnGsEvDownloadAll" class="btn btn-primary btn-sm" style="flex:1">⬇️ Tải Ảnh VT + Mã Vạch Xe</button>
               <button id="btnGsEvCopyProof" class="btn btn-outline btn-sm">📋 Copy Zalo</button>
             </div>
           </div>

@@ -247,7 +247,7 @@
       overviewDriveSynced: false,
       labelDesign: {
         barcodeType: "hybrid",
-        payloadFormat: "code_name_qty",
+        payloadFormat: "vehicle_summary",
         qrDataStyle: "lines",
         showInfoText: true
       },
@@ -558,9 +558,11 @@
               </div>
           `;
 
-          // Render Level-4 item folders (0000_TONG_QUAN + 0001..NNNN) inside the currently active Vehicle/Crate!
+          // Render Level-4 item folders (1 Vehicle Barcode + 0000_TONG_QUAN + 0001..NNNN) inside the currently active Vehicle/Crate!
           if (isCurrentCrate) {
+            const vehBcName = window.BarcodeEngine.getVehicleBarcodeFilename(ship);
             html += `<div class="tree-crate-items">`;
+            html += `<div class="tree-file" style="margin:2px 0 6px 4px;padding:4px 8px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:6px;color:#166534;font-weight:700">🏷️ ${escapeHtml(vehBcName)} <span style="font-weight:600;color:#15803d;font-size:10.5px">(1 mã tổng cả xe)</span></div>`;
 
             const ovCount = (ship.overviewPhotos || []).length;
             const ovActive = state.selectedId === OVERVIEW_ID;
@@ -601,7 +603,6 @@
               if (itemPhotoCnt === 0) {
                 childrenHtml += `<div class="tree-file" style="color:#94a3b8">📷 (Chờ chụp ảnh vật tư)</div>`;
               }
-              childrenHtml += `<div class="tree-file">🏷️ barcode_${escapeHtml(item.folderId)}.png</div>`;
               childrenHtml += `<div class="tree-file">📄 thong_tin_${escapeHtml(item.folderId)}.txt</div>`;
 
               const syncIcon = driveConfigured
@@ -684,10 +685,10 @@
         ctx.font = '700 14px "Segoe UI", Arial, sans-serif';
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillText("Mã vạch sẽ tự sinh khi có vật tư", 240, 90);
+        ctx.fillText("Mã vạch xe sẽ tự sinh khi tạo chuyến xe", 240, 90);
       }
-      $("barcodeFilenameHint").textContent = "📁 Chưa chọn vật tư";
-      $("encodedPayloadPreview").textContent = "(Chưa có dữ liệu vật tư)";
+      $("barcodeFilenameHint").textContent = "📁 Chưa chọn chuyến xe";
+      $("encodedPayloadPreview").textContent = "(Chưa có dữ liệu chuyến xe)";
       $("txtFilePreview").textContent = "(Chưa có dữ liệu vật tư)";
       return;
     }
@@ -714,8 +715,7 @@
       $("galleryTitleText").textContent = `🖼️ Ảnh trong folder 0000_TONG_QUAN_KIEN (${photos.length} ảnh)`;
 
       renderPhotoGallery(photos, "kien");
-      const fallbackItem = (ship.items && ship.items[0]) || { folderId: "0001", code: "VT-0001", name: "Vật tư 0001", qty: 1, unit: "cái" };
-      renderBarcodePanel(fallbackItem);
+      renderBarcodePanel(null);
       return;
     }
 
@@ -825,43 +825,54 @@
 
   function renderBarcodePanel(item) {
     const ship = state.currentShipment;
-    if (!ship || !item) return;
+    if (!ship) return;
 
     const design = ship.labelDesign || {};
     const canvas = $("barcodePreviewCanvas");
-    window.BarcodeEngine.renderBarcodeLabel(canvas, item, ship, design);
+    window.BarcodeEngine.renderVehicleBarcodeCard(canvas, ship, design);
 
-    const folderName = window.ReportExporter.getItemFolderName(item, ship.folderNaming);
-    $("barcodeFilenameHint").textContent = `📁 ${folderName}/barcode_${item.folderId}.png`;
+    const fullRelRoot = window.ReportExporter.getShipmentFullRelativePath(ship);
+    const vehBcName = window.BarcodeEngine.getVehicleBarcodeFilename(ship);
+    $("barcodeFilenameHint").textContent = `📁 ${fullRelRoot}/${vehBcName}`;
 
     const bType = design.barcodeType || "hybrid";
     $("wrapPayloadFormat").style.display = (bType === "qrcode") ? "none" : "block";
     $("wrapQrStyle").style.display = (bType === "code128") ? "none" : "block";
     $("wrapShowInfoText").style.display = (bType === "code128") ? "block" : "none";
 
-    const { code128Payload, qrPayload } = window.BarcodeEngine.buildBarcodePayloads(item, ship, design);
+    const { code128Payload, qrPayload } = window.BarcodeEngine.buildVehicleBarcodePayloads(ship, design);
     let payloadDisplay = "";
     if (bType === "code128") {
-      payloadDisplay = `[Sọc Code 128]:\n${code128Payload}`;
+      payloadDisplay = `[Sọc Code 128 Chuyến Xe]:\n${code128Payload}`;
     } else if (bType === "qrcode") {
-      payloadDisplay = `[Mã QR 2D]:\n${qrPayload}`;
+      payloadDisplay = `[Mã QR 2D Tổng Hợp Chuyến Xe]:\n${qrPayload}`;
     } else {
-      payloadDisplay = `[Sọc Code 128]: ${code128Payload}\n──────────────────────────\n[Mã QR 2D]:\n${qrPayload}`;
+      payloadDisplay = `[Sọc Code 128 Chuyến Xe]: ${code128Payload}\n──────────────────────────\n[Mã QR 2D Tổng Hợp Chuyến Xe]:\n${qrPayload}`;
     }
     $("encodedPayloadPreview").textContent = payloadDisplay;
 
-    $("txtPreviewTitle").textContent = `📄 File đi kèm (thong_tin_${item.folderId}.txt)`;
-    $("txtFilePreview").textContent = window.ReportExporter.buildItemInfoTxt(item, ship);
+    const activeOrFirstItem = item || getActiveItem() || (ship.items && ship.items[0]);
+    if (activeOrFirstItem) {
+      $("txtPreviewTitle").textContent = `📄 File đi kèm folder #${activeOrFirstItem.folderId} (thong_tin_${activeOrFirstItem.folderId}.txt)`;
+      $("txtFilePreview").textContent = window.ReportExporter.buildItemInfoTxt(activeOrFirstItem, ship);
+    } else {
+      $("txtPreviewTitle").textContent = `📄 Tóm tắt chuyến xe (${vehBcName})`;
+      $("txtFilePreview").textContent = qrPayload;
+    }
   }
 
   function syncDesignerControlsFromShipment() {
     if (!state.currentShipment) return;
+    const validFormats = ["vehicle_summary", "vehicle_short", "vehicle_code_only"];
     const d = Object.assign({
       barcodeType: "hybrid",
-      payloadFormat: "code_name_qty",
+      payloadFormat: "vehicle_summary",
       qrDataStyle: "lines",
       showInfoText: true
     }, state.currentShipment.labelDesign || {});
+    if (!validFormats.includes(d.payloadFormat)) {
+      d.payloadFormat = "vehicle_summary";
+    }
     state.currentShipment.labelDesign = d;
 
     $("selBarcodeType").value = d.barcodeType;
@@ -1901,10 +1912,26 @@
   function normalizeSearchTokens(rawQuery) {
     const q = String(rawQuery || "").trim().toLowerCase();
     if (!q) return [];
-    // If user pasted a barcode payload like "VT-0003|Cam-bien-Omron|SL:4-cai" or multiline QR text:
+    // Support scanning/pasting the unified Vehicle QR or Code 128 payload!
+    if (q.includes("xe:")) {
+      const mVeh = q.match(/xe:\s*([^\n\r(]+)/i);
+      if (mVeh && mVeh[1]) return mVeh[1].trim().split(/\s+/).filter(Boolean);
+    }
+    if (q.startsWith("{") && q.includes('"xe"')) {
+      try {
+        const obj = JSON.parse(rawQuery);
+        if (obj && obj.xe) return String(obj.xe).toLowerCase().trim().split(/\s+/).filter(Boolean);
+      } catch (_) {}
+    }
     if (q.includes("|")) {
-      const codePart = q.split("|")[0].trim();
-      return codePart ? [codePart] : [];
+      const parts = q.split("|").map((p) => p.trim()).filter(Boolean);
+      // Vehicle Code128 format: Date|Group|Vehicle|30VT|SL:120 or Group|Vehicle|30VT|SL:120
+      if (parts.length >= 3 && /^\d+vt$/i.test(parts[parts.length - 2])) {
+        const vehPart = parts[parts.length - 3].replace(/-/g, " ").trim();
+        return vehPart ? vehPart.split(/\s+/).filter(Boolean) : [];
+      }
+      const codePart = parts[0];
+      return codePart ? codePart.replace(/-/g, " ").split(/\s+/).filter(Boolean) : [];
     }
     if (q.includes("mã vt:")) {
       const m = q.match(/mã vt:\s*([^\n\r]+)/i);
@@ -2054,9 +2081,10 @@
       ).join("");
     }
 
-    const bcUrl = window.BarcodeEngine.renderBarcodeToDataURL(item, ship, ship.labelDesign);
+    const bcUrl = window.BarcodeEngine.renderShipmentMasterBarcodeDataURL(ship, ship.labelDesign);
     $("gsEvBarcodeImg").src = bcUrl;
     state.gsPreviewTarget.bcUrl = bcUrl;
+    state.gsPreviewTarget.vehBcFilename = window.BarcodeEngine.getVehicleBarcodeFilename(ship);
     state.gsPreviewTarget.filePrefix = `${safeShip}_${item.folderId}_${safeCode}`;
   }
 
@@ -2078,10 +2106,10 @@
         }
       }
 
-      // Smart fallback: extract folder/code from standard filename like barcode_0003.png or KIEN-001_0003_VT-0003.png
+      // Smart fallback: extract vehicle/code from standard filename like barcode_xe_Xe-S2.png
       if (!decodedRaw && file.name) {
-        const m = file.name.match(/barcode_([A-Za-z0-9_-]+)\./i);
-        if (m && m[1]) decodedRaw = m[1];
+        const m = file.name.match(/barcode_(?:xe_)?([A-Za-z0-9_-]+)\./i);
+        if (m && m[1]) decodedRaw = m[1].replace(/-/g, " ");
       }
 
       if (!decodedRaw) {
@@ -2396,7 +2424,7 @@
 
     $("btnGsEvDownloadAll").addEventListener("click", () => {
       if (!state.gsPreviewTarget) return;
-      const { item, bcUrl, filePrefix } = state.gsPreviewTarget;
+      const { item, bcUrl, vehBcFilename, filePrefix } = state.gsPreviewTarget;
       const photos = item.photos || [];
       photos.forEach((p, idx) => {
         const a = document.createElement("a");
@@ -2407,10 +2435,10 @@
       if (bcUrl) {
         const a = document.createElement("a");
         a.href = bcUrl;
-        a.download = `${filePrefix}_barcode.png`;
+        a.download = vehBcFilename || `${filePrefix}_barcode_xe.png`;
         a.click();
       }
-      showToast(`⬇️ Đã tải xuống ${photos.length} ảnh thực tế + 1 ảnh Barcode với tên file chuẩn!`, "success");
+      showToast(`⬇️ Đã tải xuống ${photos.length} ảnh thực tế + 1 ảnh Mã vạch Chuyến xe!`, "success");
     });
 
     $("btnGsEvCopyProof").addEventListener("click", async () => {
@@ -2633,6 +2661,7 @@
       renderStats();
       renderFolderTree();
       if (state.selectedId === item.id) renderActiveWorkspace();
+      else renderBarcodePanel(getActiveItem());
     });
 
     // Press Enter or Down/Up Arrow in Quick Table to move vertically like Excel!
@@ -3600,7 +3629,7 @@
       renderAll();
     });
 
-    // Barcode Config
+    // Barcode Config (1 Unified Master Barcode per Vehicle)
     function onBarcodeConfigChange() {
       if (!state.currentShipment) return;
       state.currentShipment.labelDesign = {
@@ -3609,10 +3638,8 @@
         qrDataStyle: $("selQrStyle").value,
         showInfoText: $("chkShowInfoText").checked
       };
-      (state.currentShipment.items || []).forEach((it) => { it.driveSynced = false; });
       persistCurrentShipment();
-      const item = getActiveItem() || (state.currentShipment.items && state.currentShipment.items[0]);
-      if (item) renderBarcodePanel(item);
+      renderBarcodePanel(getActiveItem());
       renderFolderTree();
     }
 
@@ -3622,13 +3649,15 @@
     $("chkShowInfoText").addEventListener("change", onBarcodeConfigChange);
 
     $("btnDownloadBarcode").addEventListener("click", () => {
+      if (!state.currentShipment) {
+        showToast("Hãy tạo hoặc chọn chuyến xe trước khi tải mã vạch!", "info");
+        return;
+      }
       const canvas = $("barcodePreviewCanvas");
-      const item = getActiveItem() || (state.currentShipment && state.currentShipment.items[0]);
-      const fid = item ? item.folderId : "0001";
       const url = canvas.toDataURL("image/png");
       const a = document.createElement("a");
       a.href = url;
-      a.download = `barcode_${fid}.png`;
+      a.download = window.BarcodeEngine.getVehicleBarcodeFilename(state.currentShipment);
       a.click();
     });
 

@@ -165,7 +165,7 @@
       `Người phụ trách: ${shipment.staff || "—"}`,
       "--------------------------------------------------",
       `Thư mục STT    : ${item.folderId}`,
-      `Mã vật tư (BC) : ${item.code}`,
+      `Mã vật tư      : ${item.code}`,
       `Tên vật tư     : ${item.name}`,
       `Quy cách / SN  : ${item.spec || "—"}`,
       `SL yêu cầu     : ${item.qty} ${item.unit || "cái"}`,
@@ -182,9 +182,8 @@
         lines.push(`  ${idx + 1}. anh_${String(idx + 1).padStart(2, "0")}.jpg  (Lúc: ${p.capturedAt || "—"}${who})`);
       });
     }
-    const payloads = window.BarcodeEngine.buildBarcodePayloads(item, shipment, shipment.labelDesign);
-    lines.push(`File mã vạch   : barcode_${item.folderId}.png`);
-    lines.push(`Dữ liệu Barcode: ${payloads.code128Payload}`);
+    const bcFile = window.BarcodeEngine.getVehicleBarcodeFilename(shipment);
+    lines.push(`Mã vạch cả xe  : ../${bcFile} (1 mã vạch duy nhất ở thư mục gốc của xe)`);
     lines.push("==================================================");
     return lines.join("\r\n");
   }
@@ -193,7 +192,7 @@
     const statusMap = { pending: "Chờ kiểm", ok: "Đạt", issue: "Thiếu/Lỗi" };
     const headers = [
       "Thư mục",
-      "Mã vật tư (Barcode)",
+      "Mã vật tư",
       "Tên vật tư",
       "Quy cách / Serial",
       "SL Yêu cầu",
@@ -269,9 +268,10 @@
         </div>`
       : "";
 
+    const masterVehicleBcUrl = window.BarcodeEngine.renderShipmentMasterBarcodeDataURL(shipment);
+    const vehiclePayloads = window.BarcodeEngine.buildVehicleBarcodePayloads(shipment, shipment.labelDesign);
+
     const rowsHtml = items.map((item) => {
-      const bcDataUrl = window.BarcodeEngine.renderBarcodeToDataURL(item, shipment, shipment.labelDesign);
-      const payloads = window.BarcodeEngine.buildBarcodePayloads(item, shipment, shipment.labelDesign);
       const photos = item.photos || [];
       if (photos.length) {
         allPhotoGalleries[item.folderId] = photos.map((p, idx) => ({
@@ -281,7 +281,6 @@
       }
       const firstPhoto = photos[0] ? photos[0].dataUrl : null;
       const extraCount = photos.length > 1 ? photos.length - 1 : 0;
-      const statusKey = photos.length === 0 ? "nophoto" : (item.status || "pending");
       const statusLabel = item.status === "ok"
         ? `<span class="badge ok">ĐẠT</span>`
         : (item.status === "issue" ? `<span class="badge issue">THIẾU/LỖI</span>` : `<span class="badge pending">CHỜ KIỂM</span>`);
@@ -305,10 +304,6 @@
                 ${extraCount > 0 ? `<span class="more">+${extraCount} ảnh</span>` : ""}
                </div>`
             : `<span class="no-photo">Chưa chụp</span>`}
-        </td>
-        <td class="center">
-          <img class="bc-thumb" src="${bcDataUrl}" alt="Barcode" onclick="openSingleImg(this.src, 'Barcode #${escapeHtml(item.folderId)} (${escapeHtml(payloads.code128Payload)})')" style="cursor:zoom-in"/>
-          <div style="font-family:Consolas,monospace;font-size:10.5px;color:#475569;margin-top:3px">${escapeHtml(payloads.code128Payload)}</div>
         </td>
       </tr>`;
     }).join("");
@@ -394,10 +389,15 @@
       <div>Cảnh báo / Thiếu<strong>${issueCount} mục</strong></div>
     </div>
 
+    <div class="section" style="text-align:center;background:#f8fafc;border:1px solid #cbd5e1;border-radius:8px;padding:14px">
+      <h3 style="margin-bottom:8px">🏷️ Mã Vạch Duy Nhất Của Chuyến Xe (Lưu Tổng Hợp Danh Mục & Số Lượng)</h3>
+      <img src="${masterVehicleBcUrl}" alt="Vehicle Master Barcode" onclick="openSingleImg(this.src, 'Mã vạch chuyến xe (${escapeHtml(vehiclePayloads.code128Payload)})')" style="max-width:520px;width:100%;height:auto;border-radius:6px;cursor:zoom-in;box-shadow:0 2px 10px rgba(15,23,42,.1)" />
+    </div>
+
     ${overviewHtml}
 
     <div class="section">
-      <h3>Bảng kê chi tiết vật tư, hình ảnh & mã vạch (Click vào ảnh để phóng to kiểm tra)</h3>
+      <h3>Bảng kê chi tiết vật tư & hình ảnh thực tế (Click vào ảnh để phóng to kiểm tra)</h3>
       <div class="filter-bar">
         <input id="repSearch" type="text" placeholder="🔍 Tra cứu nhanh Mã VT, Tên vật tư, Số Serial, Ghi chú..." oninput="applyRepFilter()" />
         <button class="f-btn active" onclick="setRepMode('all', this)">Tất cả (${total})</button>
@@ -408,12 +408,11 @@
       <table>
         <thead>
           <tr>
-            <th style="width:58px">Folder</th>
+            <th style="width:66px">Folder</th>
             <th>Thông tin vật tư</th>
-            <th style="width:105px">SL Thực/YC</th>
-            <th style="width:86px">QC</th>
-            <th style="width:104px">Ảnh thực tế</th>
-            <th style="width:178px">Mã vạch (Code 128)</th>
+            <th style="width:120px">SL Thực/YC</th>
+            <th style="width:96px">QC</th>
+            <th style="width:130px">Ảnh thực tế</th>
           </tr>
         </thead>
         <tbody>${rowsHtml}</tbody>
@@ -529,22 +528,18 @@
     const folderName = getItemFolderName(item, shipment.folderNaming);
     const itemDir = await shipDir.getDirectoryHandle(folderName, { create: true });
 
-    // 1. Write photos
+    // 1. Write item photos & info text (NO per-item barcode!)
     const photos = item.photos || [];
     for (let i = 0; i < photos.length; i++) {
       const pBlob = await dataUrlToBlob(photos[i].dataUrl);
       const fname = `anh_${String(i + 1).padStart(2, "0")}.jpg`;
       await writeFileToDir(itemDir, fname, pBlob);
     }
-
-    // 2. Write barcode PNG
-    const bcBlob = await window.BarcodeEngine.renderBarcodeToBlob(item, shipment, shipment.labelDesign);
-    await writeFileToDir(itemDir, `barcode_${item.folderId}.png`, bcBlob);
-
-    // 3. Write info text
     await writeFileToDir(itemDir, `thong_tin_${item.folderId}.txt`, buildItemInfoTxt(item, shipment));
 
-    // 4. Refresh root summary CSV
+    // 2. Refresh single Vehicle Master Barcode & root summary CSV at vehicle root folder!
+    const vehicleBcBlob = await window.BarcodeEngine.renderShipmentMasterBarcodeBlob(shipment);
+    await writeFileToDir(shipDir, window.BarcodeEngine.getVehicleBarcodeFilename(shipment), vehicleBcBlob);
     await writeFileToDir(shipDir, "BANG_KE_XUAT_HANG.csv", buildPackingListCSV(shipment));
   }
 
@@ -589,17 +584,12 @@
         const pBlob = await dataUrlToBlob(photos[p].dataUrl);
         await writeFileToDir(itemDir, `anh_${String(p + 1).padStart(2, "0")}.jpg`, pBlob);
       }
-
-      const bcBlob = await window.BarcodeEngine.renderBarcodeToBlob(item, shipment, shipment.labelDesign);
-      await writeFileToDir(itemDir, `barcode_${item.folderId}.png`, bcBlob);
       await writeFileToDir(itemDir, `thong_tin_${item.folderId}.txt`, buildItemInfoTxt(item, shipment));
     }
 
-    // 3. Root summary, master crate barcode & handover report & JSON backup
-    if (window.BarcodeEngine && window.BarcodeEngine.renderShipmentMasterBarcodeDataURL) {
-      const masterBcUrl = window.BarcodeEngine.renderShipmentMasterBarcodeDataURL(shipment);
-      await writeFileToDir(shipDir, `barcode_kien_${sanitizeWinName(shipment.code, "KIEN")}.png`, dataUrlToBlob(masterBcUrl));
-    }
+    // 3. Single Vehicle Master Barcode + Root summary & handover report & JSON backup
+    const vehicleBcBlob = await window.BarcodeEngine.renderShipmentMasterBarcodeBlob(shipment);
+    await writeFileToDir(shipDir, window.BarcodeEngine.getVehicleBarcodeFilename(shipment), vehicleBcBlob);
     await writeFileToDir(shipDir, "BANG_KE_XUAT_HANG.csv", buildPackingListCSV(shipment));
     await writeFileToDir(shipDir, "BIEN_BAN_BAN_GIAO.html", buildHandoverHTML(shipment));
     await writeFileToDir(shipDir, "du_lieu_kien_hang.json", JSON.stringify(shipment, null, 2));
@@ -640,17 +630,12 @@
         const pBlob = await dataUrlToBlob(photos[p].dataUrl);
         await zip.addBlob(`${basePath}/anh_${String(p + 1).padStart(2, "0")}.jpg`, pBlob);
       }
-
-      const bcBlob = await window.BarcodeEngine.renderBarcodeToBlob(item, shipment, shipment.labelDesign);
-      await zip.addBlob(`${basePath}/barcode_${item.folderId}.png`, bcBlob);
       zip.addText(`${basePath}/thong_tin_${item.folderId}.txt`, buildItemInfoTxt(item, shipment));
     }
 
-    // 3. Root files + Master crate barcode
-    if (window.BarcodeEngine && window.BarcodeEngine.renderShipmentMasterBarcodeDataURL) {
-      const masterBcUrl = window.BarcodeEngine.renderShipmentMasterBarcodeDataURL(shipment);
-      await zip.addBlob(`${fullRelPath}/barcode_kien_${sanitizeWinName(shipment.code, "KIEN")}.png`, dataUrlToBlob(masterBcUrl));
-    }
+    // 3. Single Vehicle Master Barcode + Root files
+    const masterBcBlob = await window.BarcodeEngine.renderShipmentMasterBarcodeBlob(shipment);
+    await zip.addBlob(`${fullRelPath}/${window.BarcodeEngine.getVehicleBarcodeFilename(shipment)}`, masterBcBlob);
     zip.addText(`${fullRelPath}/BANG_KE_XUAT_HANG.csv`, buildPackingListCSV(shipment));
     zip.addText(`${fullRelPath}/BIEN_BAN_BAN_GIAO.html`, buildHandoverHTML(shipment));
     zip.addText(`${fullRelPath}/du_lieu_kien_hang.json`, JSON.stringify(shipment, null, 2));
@@ -703,15 +688,11 @@
         for (let p = 0; p < photos.length; p++) {
           await zip.addBlob(`${basePath}/anh_${String(p + 1).padStart(2, "0")}.jpg`, dataUrlToBlob(photos[p].dataUrl));
         }
-        const bcBlob = await window.BarcodeEngine.renderBarcodeToBlob(item, shipment, shipment.labelDesign);
-        await zip.addBlob(`${basePath}/barcode_${item.folderId}.png`, bcBlob);
         zip.addText(`${basePath}/thong_tin_${item.folderId}.txt`, buildItemInfoTxt(item, shipment));
       }
 
-      if (window.BarcodeEngine && window.BarcodeEngine.renderShipmentMasterBarcodeDataURL) {
-        const masterBcUrl = window.BarcodeEngine.renderShipmentMasterBarcodeDataURL(shipment);
-        await zip.addBlob(`${shipFolder}/barcode_kien_${sanitizeWinName(shipment.code, "KIEN")}.png`, dataUrlToBlob(masterBcUrl));
-      }
+      const masterBcBlob = await window.BarcodeEngine.renderShipmentMasterBarcodeBlob(shipment);
+      await zip.addBlob(`${shipFolder}/${window.BarcodeEngine.getVehicleBarcodeFilename(shipment)}`, masterBcBlob);
       zip.addText(`${shipFolder}/BANG_KE_XUAT_HANG.csv`, buildPackingListCSV(shipment));
       zip.addText(`${shipFolder}/BIEN_BAN_BAN_GIAO.html`, buildHandoverHTML(shipment));
       zip.addText(`${shipFolder}/du_lieu_kien_hang.json`, JSON.stringify(shipment, null, 2));

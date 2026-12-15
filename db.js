@@ -45,6 +45,8 @@
       if (Number.isFinite(q)) totalQty += q;
 
       const firstPhoto = pCount > 0 ? it.photos[0] : null;
+      const rawHay = `${s.date || ""} ${s.code || ""} ${s.project || ""} ${s.shipmentNote || ""} ${s.vehicle || ""} ${it.folderId || ""} ${it.code || ""} ${it.name || ""} ${it.spec || ""} ${it.note || ""} ${firstPhoto && firstPhoto.capturedBy ? firstPhoto.capturedBy : (s.staff || "")}`;
+      const asciiHay = rawHay.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D");
       itemIndex.push({
         itemId: it.id,
         folderId: it.folderId || "0001",
@@ -59,7 +61,7 @@
         photoCount: pCount,
         capturedAt: firstPhoto ? (firstPhoto.capturedAt || "") : "",
         capturedBy: firstPhoto ? (firstPhoto.capturedBy || s.staff || "") : (s.staff || ""),
-        _q: `${s.code || ""} ${s.project || ""} ${s.shipmentNote || ""} ${s.vehicle || ""} ${it.folderId || ""} ${it.code || ""} ${it.name || ""} ${it.spec || ""} ${it.note || ""} ${firstPhoto && firstPhoto.capturedBy ? firstPhoto.capturedBy : (s.staff || "")}`.toLowerCase()
+        _q: `${rawHay} ${asciiHay}`.toLowerCase()
       });
     }
 

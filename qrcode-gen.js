@@ -1,7 +1,7 @@
 /**
- * Pure-JS ISO/IEC 18004 QR Code Encoder (Versions 1..12, EC Level L, UTF-8 ECI)
+ * Pure-JS ISO/IEC 18004 QR Code Encoder (Versions 1..20, EC Level L, UTF-8 ECI)
  * Zero external dependencies - 100% Offline Capable
- * Accurately encodes Vietnamese item details & quantities into scannable 2D matrix
+ * Accurately encodes Vietnamese vehicle manifest & quantities into scannable 2D matrix
  */
 
 (function () {
@@ -19,7 +19,15 @@
     [292, 30, 2, 116, 0, 0, [6, 26, 46]],
     [346, 18, 2, 68, 2, 69, [6, 28, 50]],
     [404, 20, 4, 81, 0, 0, [6, 30, 54]],
-    [466, 24, 2, 92, 2, 93, [6, 32, 58]]
+    [466, 24, 2, 92, 2, 93, [6, 32, 58]],
+    [532, 26, 4, 107, 0, 0, [6, 34, 62]],
+    [581, 30, 3, 115, 1, 116, [6, 26, 46, 66]],
+    [655, 22, 5, 87, 1, 88, [6, 26, 48, 70]],
+    [733, 24, 5, 98, 1, 99, [6, 26, 50, 74]],
+    [815, 28, 1, 107, 5, 108, [6, 30, 54, 78]],
+    [901, 30, 5, 120, 1, 121, [6, 30, 56, 82]],
+    [991, 28, 3, 113, 4, 114, [6, 30, 58, 86]],
+    [1085, 28, 3, 107, 5, 108, [6, 34, 62, 90]]
   ];
 
   // GF(256) exp & log tables (primitive polynomial 0x11d)
@@ -77,7 +85,8 @@
     const utf8 = new TextEncoder().encode(String(text || ""));
     // Choose smallest version (1..12) that fits: ECI(12 bits) + Mode(4 bits) + Count(8 or 16 bits) + Data
     let ver = -1;
-    for (let v = 1; v <= 12; v++) {
+    const maxVer = VERSION_TABLE_L.length - 1;
+    for (let v = 1; v <= maxVer; v++) {
       const info = VERSION_TABLE_L[v];
       const totalDataBytes = info[2] * info[3] + info[4] * info[5];
       const countBits = v <= 9 ? 8 : 16;
@@ -88,11 +97,13 @@
       }
     }
 
-    // If text is unusually long (>360 UTF-8 bytes), truncate gracefully
+    // If text exceeds max version capacity (~850 UTF-8 bytes at V20-L), truncate cleanly at UTF-8 char boundary
     let payload = utf8;
     if (ver === -1) {
-      ver = 12;
-      payload = utf8.slice(0, 360);
+      ver = maxVer;
+      let cut = 845;
+      while (cut > 0 && (utf8[cut] & 0xc0) === 0x80) cut--;
+      payload = utf8.slice(0, cut);
     }
 
     const [totalCodewords, ecPerBlock, g1Blocks, g1Data, g2Blocks, g2Data, align] = VERSION_TABLE_L[ver];
@@ -306,9 +317,9 @@
 
   function drawQROnContext(ctx, text, x, y, boxSize, fgColor = "#0f172a", bgColor = "#ffffff") {
     const { modules, size } = encodeQRMatrix(text);
-    const quiet = 2;
+    const quiet = 3;
     const totalModules = size + quiet * 2;
-    const cell = Math.max(2, Math.floor(boxSize / totalModules));
+    const cell = Math.max(1, Math.floor(boxSize / totalModules));
     const actualSize = cell * totalModules;
     const ox = x + Math.floor((boxSize - actualSize) / 2);
     const oy = y + Math.floor((boxSize - actualSize) / 2);

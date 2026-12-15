@@ -1,7 +1,7 @@
 /**
- * Barcode & QR Payload + Image Renderer (Code 128B + ISO QR Code)
- * Encodes Item Information & Quantity directly inside the barcode!
- * 100% Pure JavaScript - Offline Capable
+ * Single Vehicle / Shipment Master Barcode & QR Engine (Code 128B + ISO QR Code)
+ * 1 Vehicle = 1 Unified Barcode encoding Construction Project/Note, Vehicle,
+ * Total Items, Total Quantity, and the Vehicle's Item & Quantity Manifest!
  */
 
 const CODE128_PATTERNS = [
@@ -19,7 +19,7 @@ const CODE128_PATTERNS = [
 ];
 
 function sanitizeCode128Text(str) {
-  if (!str) return "0001";
+  if (!str) return "XE-01";
   const normalized = String(str)
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
@@ -32,77 +32,134 @@ function sanitizeCode128Text(str) {
       clean += normalized[i];
     }
   }
-  return clean.trim() || "0001";
+  return clean.trim() || "XE-01";
 }
 
-function compactAsciiSlug(str, maxLen = 20) {
+function compactAsciiSlug(str, maxLen = 22) {
   return sanitizeCode128Text(str)
     .replace(/\s+/g, "-")
     .replace(/[^A-Za-z0-9._/-]/g, "")
-    .slice(0, maxLen);
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, maxLen) || "XE";
+}
+
+function getVehicleBarcodeFilename(shipment) {
+  const rawVeh = (shipment && (shipment.vehicle || shipment.code)) || "Xe-01";
+  return `barcode_xe_${compactAsciiSlug(rawVeh, 28)}.png`;
 }
 
 /**
- * Build actual encoded data strings stored INSIDE the barcode (1D Code 128 & 2D QR)
+ * Build the unified payload for the entire Vehicle (1 Vehicle = 1 Barcode)
+ * Stores Project/Note, Vehicle, Total Items/Qty, and Item + Quantity list!
  */
-function buildBarcodePayloads(item, shipment, design) {
+function buildVehicleBarcodePayloads(shipment, design) {
   const cfg = Object.assign({
-    barcodeType: "hybrid",        // hybrid (Code128 + QR) | code128 | qrcode
-    payloadFormat: "code_name_qty", // code_name_qty | code_qty | full_1d | code_only
-    qrDataStyle: "lines"          // lines (Vietnamese readable) | json | pipe
-  }, design || {});
+    barcodeType: "hybrid",            // hybrid (Code 128 + QR) | code128 | qrcode
+    payloadFormat: "vehicle_summary", // vehicle_summary | vehicle_short | vehicle_code_only
+    qrDataStyle: "lines"              // lines | pipe | json
+  }, (shipment && shipment.labelDesign) || design || {});
 
-  const folderId = item.folderId || "0001";
-  const code = sanitizeCode128Text(item.code || folderId);
-  const actualQty = (item.actualQty !== undefined && item.actualQty !== "") ? item.actualQty : (item.qty ?? 1);
-  const unitAscii = compactAsciiSlug(item.unit || "cai", 8);
-  const nameAscii = compactAsciiSlug(item.name || `VT-${folderId}`, 22);
-  const shipCodeAscii = compactAsciiSlug((shipment && shipment.code) || "KH", 14);
+  const ship = shipment || {};
+  const items = ship.items || [];
+  const itemCount = items.length;
+  const totalQty = items.reduce((acc, it) => {
+    const q = (it.actualQty !== undefined && it.actualQty !== "") ? Number(it.actualQty) : (Number(it.qty) || 0);
+    return acc + (Number.isFinite(q) ? q : 0);
+  }, 0);
 
-  // 1. 1D Code 128 Payload (encodes item & quantity cleanly in ASCII)
+  const projText = String(ship.project || "").trim();
+  const noteText = String(ship.shipmentNote || "").trim();
+  const groupVi = projText || noteText || "Xuất lẻ";
+  const groupTypeVi = projText ? "Công trình" : "Ghi chú";
+
+  const groupSlug = compactAsciiSlug(groupVi, 18);
+  const vehVi = String(ship.vehicle || ship.code || "Xe 01").trim();
+  const vehSlug = compactAsciiSlug(vehVi, 16);
+  const dateStr = ship.date || new Date().toISOString().slice(0, 10);
+
+  // 1. 1D Code 128 Payload (Compact single-scan summary of the vehicle)
   let code128Payload = "";
-  if (cfg.payloadFormat === "code_only") {
-    code128Payload = code;
-  } else if (cfg.payloadFormat === "code_qty") {
-    code128Payload = `${code}|SL:${actualQty}-${unitAscii}`;
-  } else if (cfg.payloadFormat === "full_1d") {
-    code128Payload = `${shipCodeAscii}|${folderId}|${code}|${nameAscii}|SL:${actualQty}`;
+  if (cfg.payloadFormat === "vehicle_code_only") {
+    code128Payload = `${vehSlug}-${compactAsciiSlug(ship.code || "K01", 10)}`;
+  } else if (cfg.payloadFormat === "vehicle_short") {
+    code128Payload = `${groupSlug}|${vehSlug}|${itemCount}VT|SL:${totalQty}`;
   } else {
-    // Default: code_name_qty -> e.g. VT-0001|Bu-long-M10|SL:50-con
-    code128Payload = `${code}|${nameAscii}|SL:${actualQty}-${unitAscii}`;
+    // Default: Date | Project/Note | Vehicle | ItemCount | TotalQty
+    code128Payload = `${dateStr}|${groupSlug}|${vehSlug}|${itemCount}VT|SL:${totalQty}`;
   }
 
-  // 2. 2D QR Payload (encodes full UTF-8 Vietnamese item details & quantity)
-  const unitVi = item.unit || "cái";
-  const nameVi = item.name || `Vật tư ${folderId}`;
+  // 2. 2D QR Payload (Full UTF-8 Vietnamese Vehicle Info + Item & Quantity List!)
+  const encoder = new TextEncoder();
   let qrPayload = "";
+
   if (cfg.qrDataStyle === "json") {
-    qrPayload = JSON.stringify({
-      kien: (shipment && shipment.code) || "",
-      folder: folderId,
-      ma: item.code || folderId,
-      ten: nameVi,
-      quy_cach: item.spec || "",
-      so_luong: Number(actualQty),
-      dvt: unitVi
-    });
+    const baseObj = {
+      ngay: dateStr,
+      phan_loai: groupVi,
+      xe: vehVi,
+      kien: ship.code || "",
+      tong_muc: itemCount,
+      tong_sl: totalQty,
+      vat_tu: []
+    };
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const act = (it.actualQty !== undefined && it.actualQty !== "") ? it.actualQty : it.qty;
+      const entry = { m: it.folderId, t: it.name, sl: `${act} ${it.unit || "cái"}` };
+      baseObj.vat_tu.push(entry);
+      if (encoder.encode(JSON.stringify(baseObj)).length > 780) {
+        baseObj.vat_tu.pop();
+        baseObj.con_lai = `+${items.length - i} mục`;
+        break;
+      }
+    }
+    qrPayload = JSON.stringify(baseObj);
   } else if (cfg.qrDataStyle === "pipe") {
-    qrPayload = `${(shipment && shipment.code) || "KH"}|${folderId}|${item.code || folderId}|${nameVi}|${item.spec || "-"}|SL:${actualQty} ${unitVi}`;
+    const parts = [`${dateStr}|${groupVi}|${vehVi}|${itemCount}VT|TONG:${totalQty}`];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const act = (it.actualQty !== undefined && it.actualQty !== "") ? it.actualQty : it.qty;
+      const seg = `${parseInt(it.folderId, 10) || (i + 1)}.${it.name}:${act}${it.unit || ""}`;
+      if (encoder.encode(parts.join("|") + "|" + seg).length > 790) {
+        parts.push(`+${items.length - i}VT`);
+        break;
+      }
+      parts.push(seg);
+    }
+    qrPayload = parts.join("|");
   } else {
-    const lines = [
-      `Kiện: ${(shipment && shipment.code) || "—"}`,
-      `Folder: ${folderId}`,
-      `Mã VT: ${item.code || folderId}`,
-      `Tên: ${nameVi}`
+    // Default human-readable Vietnamese manifest when scanned by phone/Zalo!
+    const headerLines = [
+      `🚚 XE: ${vehVi}${ship.code ? " (" + ship.code + ")" : ""}`,
+      `📅 Ngày: ${dateStr}`,
+      `${projText ? "🏗️ Công trình" : "📝 Ghi chú"}: ${groupVi}`,
+      `📦 Tổng: ${itemCount} danh mục | Tổng SL: ${totalQty}`
     ];
-    if (item.spec && item.spec.trim()) lines.push(`Quy cách: ${item.spec.trim()}`);
-    lines.push(`Số lượng: ${actualQty} ${unitVi}`);
-    if (shipment && shipment.date) lines.push(`Ngày: ${shipment.date}`);
-    if (item.note && item.note.trim()) lines.push(`Ghi chú: ${item.note.trim()}`);
-    qrPayload = lines.join("\n");
+    if (ship.driveShipmentFolderUrl) {
+      headerLines.push(`📁 Ảnh Drive: ${ship.driveShipmentFolderUrl}`);
+    }
+    if (items.length > 0) {
+      headerLines.push(`--- VẬT TƯ & SỐ LƯỢNG ---`);
+    }
+
+    let bodyLines = [];
+    for (let i = 0; i < items.length; i++) {
+      const it = items[i];
+      const act = (it.actualQty !== undefined && it.actualQty !== "") ? it.actualQty : it.qty;
+      const idxLabel = String(i + 1).padStart(2, "0");
+      const line = `${idxLabel}. ${it.name}: ${act} ${it.unit || "cái"}`;
+      const testStr = headerLines.concat(bodyLines, [line]).join("\n");
+      if (encoder.encode(testStr).length > 780) {
+        bodyLines.push(`... (+${items.length - i} vật tư khác trong hồ sơ xe)`);
+        break;
+      }
+      bodyLines.push(line);
+    }
+    qrPayload = headerLines.concat(bodyLines).join("\n");
   }
 
-  return { code128Payload, qrPayload };
+  return { code128Payload, qrPayload, itemCount, totalQty, groupTypeVi, groupVi, vehVi, dateStr };
 }
 
 function encodeCode128B(rawText) {
@@ -136,33 +193,29 @@ function encodeCode128B(rawText) {
 }
 
 /**
- * Render digital barcode card PNG for saving inside item folder (0001/barcode_0001.png)
+ * Render the Single Master Barcode Image for the entire Vehicle
  */
-function renderBarcodeLabel(canvas, item, shipment, design) {
+function renderVehicleBarcodeCard(canvas, shipment, designOverride) {
+  const ship = shipment || {};
   const cfg = Object.assign({
-    barcodeType: "hybrid",          // hybrid | code128 | qrcode
-    payloadFormat: "code_name_qty", // code_name_qty | code_qty | full_1d | code_only
-    qrDataStyle: "lines",           // lines | pipe | json
-    showInfoText: true,             // Show human-readable item summary on image
+    barcodeType: "hybrid",
+    payloadFormat: "vehicle_summary",
+    qrDataStyle: "lines",
+    showInfoText: true,
     bgColor: "#ffffff",
     fgColor: "#0f172a"
-  }, design || {});
+  }, ship.labelDesign || {}, designOverride || {});
 
-  const { code128Payload, qrPayload } = buildBarcodePayloads(item, shipment, cfg);
-  const actualQty = (item.actualQty !== undefined && item.actualQty !== "") ? item.actualQty : (item.qty ?? 1);
-  const unit = item.unit || "cái";
-  const folderId = item.folderId || "0001";
-  const shipTitle = shipment ? `${shipment.code}${shipment.customer ? " • " + shipment.customer : ""}` : "KIỆN XUẤT HÀNG";
+  const info = buildVehicleBarcodePayloads(ship, cfg);
 
-  // Canvas dimensions optimized for crisp digital viewing & scanning
-  let W = 740;
-  let H = 360;
+  let W = 820;
+  let H = 400;
   if (cfg.barcodeType === "code128" && !cfg.showInfoText) {
-    W = 740;
+    W = 760;
     H = 210;
   } else if (cfg.barcodeType === "qrcode") {
-    W = 640;
-    H = 320;
+    W = 720;
+    H = 360;
   }
 
   canvas.width = W;
@@ -170,19 +223,19 @@ function renderBarcodeLabel(canvas, item, shipment, design) {
   const ctx = canvas.getContext("2d");
   ctx.imageSmoothingEnabled = false;
 
-  // White background + clean border
+  // Background & Border
   ctx.fillStyle = cfg.bgColor;
   ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "#cbd5e1";
+  ctx.strokeStyle = "#0f172a";
   ctx.lineWidth = 3;
   ctx.strokeRect(6, 6, W - 12, H - 12);
 
-  // CASE 1: Pure 1D Code 128 minimal image
+  // Minimal 1D bars only
   if (cfg.barcodeType === "code128" && !cfg.showInfoText) {
-    const { bits, text } = encodeCode128B(code128Payload);
+    const { bits, text } = encodeCode128B(info.code128Payload);
     drawBars(ctx, bits, 26, 26, W - 52, 122, cfg.fgColor);
     ctx.fillStyle = cfg.fgColor;
-    ctx.font = '700 17px Consolas, "Courier New", monospace';
+    ctx.font = '700 16px Consolas, "Courier New", monospace';
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
     ctx.fillText(truncateText(ctx, text, W - 44), W / 2, 160);
@@ -191,147 +244,160 @@ function renderBarcodeLabel(canvas, item, shipment, design) {
 
   // Top Header Strip
   ctx.fillStyle = "#0f172a";
-  ctx.fillRect(6, 6, W - 12, 44);
+  ctx.fillRect(6, 6, W - 12, 46);
 
   ctx.fillStyle = "#ffffff";
-  ctx.font = '700 15px "Segoe UI", Arial, sans-serif';
+  ctx.font = '800 15.5px "Segoe UI", Arial, sans-serif';
   ctx.textAlign = "left";
   ctx.textBaseline = "middle";
-  ctx.fillText(truncateText(ctx, `📦 ${shipTitle}`, W - 180), 20, 28);
+  ctx.fillText("🚚 MÃ VẠCH TỔNG HỢP CHUYẾN XE XUẤT HÀNG", 20, 29);
 
-  // Folder Badge on Top Right
-  ctx.fillStyle = "#38bdf8";
-  ctx.font = '800 16px Consolas, "Courier New", monospace';
+  ctx.fillStyle = "#fde047";
+  ctx.font = '800 15px Consolas, "Courier New", monospace';
   ctx.textAlign = "right";
-  ctx.fillText(`FOLDER #${folderId}`, W - 20, 28);
+  ctx.fillText(`📅 ${info.dateStr}`, W - 20, 29);
 
-  // CASE 2: QR Code Only + Info Card
+  // QR-Only Layout
   if (cfg.barcodeType === "qrcode") {
-    const qrBox = 232;
+    const qrBox = 268;
     if (window.QRCodeEngine) {
-      window.QRCodeEngine.drawQROnContext(ctx, qrPayload, 22, 66, qrBox, cfg.fgColor, "#ffffff");
+      window.QRCodeEngine.drawQROnContext(ctx, info.qrPayload, 20, 66, qrBox, cfg.fgColor, "#ffffff");
     }
     ctx.strokeStyle = "#e2e8f0";
     ctx.lineWidth = 1.5;
-    ctx.strokeRect(20, 64, qrBox + 4, qrBox + 4);
+    ctx.strokeRect(18, 64, qrBox + 4, qrBox + 4);
 
-    const tx = 276;
+    const tx = 306;
     const maxW = W - tx - 22;
-    let ty = 74;
+    let ty = 70;
+
+    ctx.fillStyle = "#0369a1";
+    ctx.font = '800 14px "Segoe UI", Arial, sans-serif';
+    ctx.textAlign = "left";
+    ctx.textBaseline = "top";
+    ctx.fillText(truncateText(ctx, `${info.groupTypeVi.toUpperCase()}:`, maxW), tx, ty);
+    ty += 20;
 
     ctx.fillStyle = "#0f172a";
     ctx.font = '800 20px "Segoe UI", Arial, sans-serif';
-    ctx.textAlign = "left";
-    ctx.textBaseline = "top";
-    ctx.fillText(truncateText(ctx, item.name || `Vật tư ${folderId}`, maxW), tx, ty);
+    ctx.fillText(truncateText(ctx, info.groupVi, maxW), tx, ty);
     ty += 32;
 
     ctx.fillStyle = "#334155";
-    ctx.font = '700 15px Consolas, "Courier New", monospace';
-    ctx.fillText(truncateText(ctx, `Mã VT: ${item.code || folderId}`, maxW), tx, ty);
-    ty += 26;
+    ctx.font = '700 16px "Segoe UI", Arial, sans-serif';
+    ctx.fillText(truncateText(ctx, `Xe: ${info.vehVi}${ship.code ? " • " + ship.code : ""}`, maxW), tx, ty);
+    ty += 30;
 
-    if (item.spec && item.spec.trim()) {
-      ctx.font = '600 14.5px "Segoe UI", Arial, sans-serif';
-      ctx.fillText(truncateText(ctx, `Quy cách: ${item.spec.trim()}`, maxW), tx, ty);
-      ty += 25;
-    }
-
-    // Highlighted Quantity Box
-    ty += 6;
+    // Summary Box
     ctx.fillStyle = "#f0fdf4";
     ctx.strokeStyle = "#16a34a";
     ctx.lineWidth = 2;
-    ctx.fillRect(tx, ty, Math.min(270, maxW), 44);
-    ctx.strokeRect(tx, ty, Math.min(270, maxW), 44);
+    ctx.fillRect(tx, ty, maxW, 46);
+    ctx.strokeRect(tx, ty, maxW, 46);
 
     ctx.fillStyle = "#15803d";
-    ctx.font = '800 19px "Segoe UI", Arial, sans-serif';
+    ctx.font = '800 16.5px "Segoe UI", Arial, sans-serif';
     ctx.textBaseline = "middle";
-    ctx.fillText(`SỐ LƯỢNG: ${actualQty} ${unit}`, tx + 14, ty + 22);
+    ctx.fillText(truncateText(ctx, `${info.itemCount} DANH MỤC VT  |  TỔNG SL: ${info.totalQty}`, maxW - 20), tx + 12, ty + 23);
     ty += 58;
 
-    ctx.fillStyle = "#64748b";
-    ctx.font = '600 13px "Segoe UI", Arial, sans-serif';
+    // Preview top items
     ctx.textBaseline = "top";
-    ctx.fillText(`Ngày xuất: ${(shipment && shipment.date) || new Date().toISOString().slice(0, 10)}`, tx, ty);
-    if (item.note && item.note.trim()) {
-      ctx.fillText(truncateText(ctx, `Ghi chú: ${item.note.trim()}`, maxW), tx, ty + 20);
+    ctx.fillStyle = "#475569";
+    ctx.font = '600 12.5px "Segoe UI", Arial, sans-serif';
+    const previewItems = (ship.items || []).slice(0, 4);
+    previewItems.forEach((it, idx) => {
+      const act = (it.actualQty !== undefined && it.actualQty !== "") ? it.actualQty : it.qty;
+      ctx.fillText(truncateText(ctx, `• ${it.name}: ${act} ${it.unit || "cái"}`, maxW), tx, ty + idx * 18);
+    });
+    if ((ship.items || []).length > 4) {
+      ctx.fillStyle = "#0284c7";
+      ctx.fillText(`... và ${(ship.items || []).length - 4} vật tư khác (Quét QR xem đủ)`, tx, ty + 4 * 18);
     }
     return canvas;
   }
 
-  // CASE 3: Code 128 Full Card OR Hybrid (Code 128 + QR Code)
+  // Hybrid (Code 128 + QR) OR Code 128 Full Card
   const isHybrid = cfg.barcodeType === "hybrid" && !!window.QRCodeEngine;
-  const leftAreaW = isHybrid ? W - 238 : W - 44;
+  const leftAreaW = isHybrid ? W - 294 : W - 44;
 
-  let cy = 66;
+  let cy = 64;
   ctx.fillStyle = "#0f172a";
   ctx.font = '800 20px "Segoe UI", Arial, sans-serif';
   ctx.textAlign = "left";
   ctx.textBaseline = "top";
-  ctx.fillText(truncateText(ctx, item.name || `Vật tư ${folderId}`, leftAreaW), 22, cy);
-  cy += 30;
+  ctx.fillText(truncateText(ctx, `${info.groupTypeVi}: ${info.groupVi}`, leftAreaW), 22, cy);
+  cy += 29;
 
-  // Code + Spec row
   ctx.fillStyle = "#334155";
-  ctx.font = '600 14.5px "Segoe UI", Arial, sans-serif';
-  const subInfo = `Mã: ${item.code || folderId}` + (item.spec ? `   |   Quy cách: ${item.spec}` : "");
-  ctx.fillText(truncateText(ctx, subInfo, leftAreaW), 22, cy);
-  cy += 26;
+  ctx.font = '700 15px "Segoe UI", Arial, sans-serif';
+  const staffPart = ship.staff ? `   |   NV xuất: ${ship.staff}` : "";
+  ctx.fillText(truncateText(ctx, `Chuyến xe: ${info.vehVi}${ship.code ? " (" + ship.code + ")" : ""}${staffPart}`, leftAreaW), 22, cy);
+  cy += 27;
 
-  // Quantity pill + Date
+  // Highlighted Totals Pill
   ctx.fillStyle = "#dcfce7";
-  ctx.fillRect(22, cy, 220, 34);
+  ctx.fillRect(22, cy, leftAreaW, 36);
   ctx.strokeStyle = "#16a34a";
   ctx.lineWidth = 1.5;
-  ctx.strokeRect(22, cy, 220, 34);
+  ctx.strokeRect(22, cy, leftAreaW, 36);
 
   ctx.fillStyle = "#166534";
-  ctx.font = '800 16px "Segoe UI", Arial, sans-serif';
+  ctx.font = '800 15.5px "Segoe UI", Arial, sans-serif';
   ctx.textBaseline = "middle";
-  ctx.fillText(truncateText(ctx, `SL XUẤT: ${actualQty} ${unit}`, 200), 32, cy + 17);
+  ctx.fillText(truncateText(ctx, `📦 TỔNG CẢ XE: ${info.itemCount} DANH MỤC VẬT TƯ   •   TỔNG SỐ LƯỢNG: ${info.totalQty}`, leftAreaW - 20), 32, cy + 18);
+  cy += 46;
 
-  ctx.fillStyle = "#475569";
-  ctx.font = '600 13.5px "Segoe UI", Arial, sans-serif';
-  ctx.fillText(`Ngày: ${(shipment && shipment.date) || ""}`, 254, cy + 17);
-  cy += 48;
+  // Brief preview of first 2 items if present
+  ctx.textBaseline = "top";
+  if (ship.items && ship.items.length > 0) {
+    ctx.fillStyle = "#475569";
+    ctx.font = '600 12.5px "Segoe UI", Arial, sans-serif';
+    const topStr = ship.items.slice(0, 3).map((it) => {
+      const act = (it.actualQty !== undefined && it.actualQty !== "") ? it.actualQty : it.qty;
+      return `${it.name} (${act} ${it.unit || "cái"})`;
+    }).join("  •  ") + (ship.items.length > 3 ? `  •  +${ship.items.length - 3} mục...` : "");
+    ctx.fillText(truncateText(ctx, `Vật tư: ${topStr}`, leftAreaW), 22, cy);
+    cy += 22;
+  } else {
+    cy += 8;
+  }
 
-  // 1D Code 128 Bars (encoding Item & Quantity!)
-  const { bits, text: c128Text } = encodeCode128B(code128Payload);
-  const barH = 114;
+  // 1D Code 128 Bars for Vehicle
+  const { bits, text: c128Text } = encodeCode128B(info.code128Payload);
+  const barH = Math.max(96, H - cy - 42);
   drawBars(ctx, bits, 22, cy, leftAreaW, barH, cfg.fgColor);
-  cy += barH + 8;
+  cy += barH + 6;
 
-  // Human-readable encoded 1D payload beneath bars
   ctx.fillStyle = cfg.fgColor;
-  ctx.font = '700 14.5px Consolas, "Courier New", monospace';
+  ctx.font = '700 13.5px Consolas, "Courier New", monospace';
   ctx.textAlign = "center";
   ctx.textBaseline = "top";
   ctx.fillText(truncateText(ctx, c128Text, leftAreaW), 22 + leftAreaW / 2, cy);
 
-  // Right-side 2D QR Code in Hybrid mode
+  // Right-side 2D QR Code storing the Vehicle's Item & Quantity Manifest!
   if (isHybrid) {
-    const divX = W - 210;
+    const divX = W - 266;
     ctx.strokeStyle = "#e2e8f0";
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(divX, 60);
-    ctx.lineTo(divX, H - 18);
+    ctx.lineTo(divX, H - 16);
     ctx.stroke();
 
-    const qrSize = 178;
-    const qrX = divX + Math.floor((204 - qrSize) / 2);
-    const qrY = 72;
-    window.QRCodeEngine.drawQROnContext(ctx, qrPayload, qrX, qrY, qrSize, cfg.fgColor, "#ffffff");
+    const qrSize = 242;
+    const qrX = divX + Math.floor((260 - qrSize) / 2);
+    const qrY = 64;
+    window.QRCodeEngine.drawQROnContext(ctx, info.qrPayload, qrX, qrY, qrSize, cfg.fgColor, "#ffffff");
 
-    ctx.fillStyle = "#475569";
-    ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
+    ctx.fillStyle = "#0f172a";
+    ctx.font = '800 12px "Segoe UI", Arial, sans-serif';
     ctx.textAlign = "center";
     ctx.textBaseline = "top";
-    ctx.fillText("QR CHI TIẾT VẬT TƯ & SL", divX + 102, qrY + qrSize + 10);
-    ctx.font = '400 11px "Segoe UI", Arial, sans-serif';
-    ctx.fillText("(Quét xem đầy đủ tiếng Việt)", divX + 102, qrY + qrSize + 26);
+    ctx.fillText("QR DANH SÁCH VẬT TƯ & SL", divX + 130, qrY + qrSize + 6);
+    ctx.fillStyle = "#475569";
+    ctx.font = '600 11px "Segoe UI", Arial, sans-serif';
+    ctx.fillText("(1 Mã duy nhất cho cả chuyến xe)", divX + 130, qrY + qrSize + 22);
   }
 
   return canvas;
@@ -368,118 +434,39 @@ function truncateText(ctx, text, maxWidth) {
   return str + "...";
 }
 
-function renderBarcodeToBlob(item, shipment, design) {
+function renderShipmentMasterBarcodeDataURL(shipment, designOverride) {
+  const canvas = document.createElement("canvas");
+  renderVehicleBarcodeCard(canvas, shipment, designOverride);
+  return canvas.toDataURL("image/png");
+}
+
+function renderShipmentMasterBarcodeBlob(shipment, designOverride) {
   return new Promise((resolve) => {
     const canvas = document.createElement("canvas");
-    renderBarcodeLabel(canvas, item, shipment, design);
+    renderVehicleBarcodeCard(canvas, shipment, designOverride);
     canvas.toBlob((blob) => resolve(blob), "image/png");
   });
 }
 
-function renderBarcodeToDataURL(item, shipment, design) {
-  const canvas = document.createElement("canvas");
-  renderBarcodeLabel(canvas, item, shipment, design);
-  return canvas.toDataURL("image/png");
-}
-
-function renderShipmentMasterBarcodeDataURL(shipment) {
-  const canvas = document.createElement("canvas");
-  const W = 740;
-  const H = 340;
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext("2d");
-  ctx.imageSmoothingEnabled = false;
-
-  ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, W, H);
-  ctx.strokeStyle = "#0f172a";
-  ctx.lineWidth = 3;
-  ctx.strokeRect(6, 6, W - 12, H - 12);
-
-  // Header
-  ctx.fillStyle = "#0f172a";
-  ctx.fillRect(6, 6, W - 12, 46);
-  ctx.fillStyle = "#ffffff";
-  ctx.font = '800 16px "Segoe UI", Arial, sans-serif';
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
-  const batchTxt = shipment.batchGroup ? ` [${shipment.batchGroup}]` : "";
-  ctx.fillText(truncateText(ctx, `📦 MÃ VẠCH TỔNG KIỆN HÀNG${batchTxt}`, W - 180), 20, 29);
-
-  ctx.fillStyle = "#38bdf8";
-  ctx.font = '800 16px Consolas, monospace';
-  ctx.textAlign = "right";
-  ctx.fillText(shipment.code || "KIEN-001", W - 20, 29);
-
-  const items = shipment.items || [];
-  const itemCount = items.length;
-  const totalQty = items.reduce((acc, it) => {
-    const q = (it.actualQty !== undefined && it.actualQty !== "") ? Number(it.actualQty) : (Number(it.qty) || 0);
-    return acc + (Number.isFinite(q) ? q : 0);
-  }, 0);
-
-  const c128Payload = `${compactAsciiSlug(shipment.code || "KIEN", 18)}|DM:${itemCount}|TONG-SL:${totalQty}`;
-  const qrPayload = [
-    `Kiện hàng: ${shipment.code || ""}`,
-    shipment.batchGroup ? `Đợt/Lô xuất: ${shipment.batchGroup}` : null,
-    shipment.customer ? `Khách/Dự án: ${shipment.customer}` : null,
-    `Số danh mục VT: ${itemCount} mục`,
-    `Tổng số lượng: ${totalQty}`,
-    `Ngày xuất: ${shipment.date || ""}`
-  ].filter(Boolean).join("\n");
-
-  const leftW = W - 236;
-  ctx.fillStyle = "#0f172a";
-  ctx.font = '800 22px "Segoe UI", Arial, sans-serif';
-  ctx.textAlign = "left";
-  ctx.textBaseline = "top";
-  ctx.fillText(truncateText(ctx, `Kiện: ${shipment.code || "KIEN-001"}`, leftW), 22, 66);
-
-  ctx.fillStyle = "#334155";
-  ctx.font = '600 14.5px "Segoe UI", Arial, sans-serif';
-  ctx.fillText(truncateText(ctx, `Khách/Dự án: ${shipment.customer || "—"}   |   Ngày: ${shipment.date || ""}`, leftW), 22, 98);
-
-  ctx.fillStyle = "#e0f2fe";
-  ctx.fillRect(22, 124, leftW, 36);
-  ctx.strokeStyle = "#0284c7";
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(22, 124, leftW, 36);
-  ctx.fillStyle = "#0369a1";
-  ctx.font = '800 15.5px "Segoe UI", Arial, sans-serif';
-  ctx.textBaseline = "middle";
-  ctx.fillText(`TỔNG DANH MỤC: ${itemCount} VẬT TƯ   |   TỔNG SL: ${totalQty}`, 32, 142);
-
-  const { bits, text } = encodeCode128B(c128Payload);
-  drawBars(ctx, bits, 22, 174, leftW, 110, "#0f172a");
-  ctx.fillStyle = "#0f172a";
-  ctx.font = '700 14.5px Consolas, monospace';
-  ctx.textAlign = "center";
-  ctx.textBaseline = "top";
-  ctx.fillText(truncateText(ctx, text, leftW), 22 + leftW / 2, 292);
-
-  if (window.QRCodeEngine) {
-    const divX = W - 208;
-    ctx.strokeStyle = "#e2e8f0";
-    ctx.beginPath();
-    ctx.moveTo(divX, 60);
-    ctx.lineTo(divX, H - 18);
-    ctx.stroke();
-    window.QRCodeEngine.drawQROnContext(ctx, qrPayload, divX + 14, 72, 176, "#0f172a", "#ffffff");
-    ctx.fillStyle = "#475569";
-    ctx.font = '700 11.5px "Segoe UI", Arial, sans-serif';
-    ctx.fillText("QR TỔNG KIỆN HÀNG", divX + 102, 258);
-  }
-
-  return canvas.toDataURL("image/png");
-}
-
+// Backward-compatible aliases routed cleanly to the single vehicle barcode!
 window.BarcodeEngine = {
   sanitizeCode128Text,
-  buildBarcodePayloads,
+  getVehicleBarcodeFilename,
+  buildVehicleBarcodePayloads,
+  buildBarcodePayloads: function (_item, shipment, design) {
+    return buildVehicleBarcodePayloads(shipment, design);
+  },
   encodeCode128B,
-  renderBarcodeLabel,
-  renderBarcodeToBlob,
-  renderBarcodeToDataURL,
-  renderShipmentMasterBarcodeDataURL
+  renderVehicleBarcodeCard,
+  renderBarcodeLabel: function (canvas, _item, shipment, design) {
+    return renderVehicleBarcodeCard(canvas, shipment, design);
+  },
+  renderShipmentMasterBarcodeDataURL,
+  renderShipmentMasterBarcodeBlob,
+  renderBarcodeToDataURL: function (_item, shipment, design) {
+    return renderShipmentMasterBarcodeDataURL(shipment, design);
+  },
+  renderBarcodeToBlob: function (_item, shipment, design) {
+    return renderShipmentMasterBarcodeBlob(shipment, design);
+  }
 };

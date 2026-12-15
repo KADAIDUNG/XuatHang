@@ -107,6 +107,12 @@ function doPost(e) {
         upsertFile(targetFolder, fileName, blob);
       }
 
+      if (body.rootBarcodeFile && body.rootBarcodeFile.base64) {
+        const rbf = body.rootBarcodeFile;
+        const rbName = sanitizeName(rbf.name || "barcode_xe.png");
+        upsertFile(shipFolder, rbName, Utilities.newBlob(Utilities.base64Decode(rbf.base64), rbf.mimeType || "image/png", rbName));
+      }
+
       const shipUrl = shipFolder.getUrl();
       const targetUrl = targetFolder.getUrl();
 
@@ -162,7 +168,7 @@ function ensureStandardTabs(ss) {
     sShip.appendRow([
       "Mã Định Danh (ID)", "Ngày Xuất", "Công Trình / Phân Loại", "Ghi Chú Chuyến",
       "Chuyến Xe / Biển Số", "Mã Kiện", "Tổng Danh Mục VT", "Đã Chụp Ảnh",
-      "Tổng SL Sản Phẩm", "Trạng Thái Kiện", "Người Phụ Trách", "Link Folder Ảnh (Drive)", "Cập Nhật Lúc"
+      "Tổng SL Sản Phẩm", "Trạng Thái Kiện", "Người Phụ Trách", "Link Folder Ảnh (Drive)", "Mã Vạch Chuyến Xe", "Cập Nhật Lúc"
     ]);
     sShip.setFrozenRows(1);
   }
@@ -173,7 +179,7 @@ function ensureStandardTabs(ss) {
       "Khóa Vật Tư (Key_ID)", "Mã Kiện ID", "Ngày Xuất", "Công Trình / Ghi Chú",
       "Chuyến Xe", "Mã Kiện", "Folder STT", "Mã Vật Tư", "Tên Vật Tư", "Quy Cách / Serial",
       "SL Yêu Cầu", "SL Thực Xuất", "ĐVT", "Trạng Thái QC", "Số Ảnh",
-      "Link Folder Ảnh VT (Drive)", "Dữ Liệu Mã Vạch (Barcode)", "Người Chụp & Giờ Timemark / Ghi Chú"
+      "Link Folder Ảnh VT (Drive)", "Người Chụp & Giờ Timemark / Ghi Chú"
     ]);
     sItem.setFrozenRows(1);
   }
@@ -208,6 +214,7 @@ function syncShipmentRowToSheet(spreadsheetId, meta, driveUrl) {
     meta.statusText || "Đang đóng gói",
     meta.staff || "",
     linkCell,
+    meta.vehicleBarcodePayload || "",
     nowStr
   ];
 
@@ -243,7 +250,6 @@ function formatItemSheetRow(ss, it, folderUrl) {
     it.qcText || "CHỜ KIỂM",
     Number(it.photoCount) || 0,
     linkCell,
-    it.barcodePayload || "",
     it.auditNote || ""
   ];
 }
@@ -279,7 +285,7 @@ function replaceAllShipmentItemsInSheet(spreadsheetId, shipmentId, itemsArr, shi
 
   if (lastRow >= 2) {
     const formulas = sheet.getRange(2, 16, lastRow - 1, 1).getFormulas();
-    const values = sheet.getRange(2, 1, lastRow - 1, 18).getValues();
+    const values = sheet.getRange(2, 1, lastRow - 1, 17).getValues();
     for (let i = 0; i < values.length; i++) {
       const r = values[i];
       if (formulas[i][0]) r[15] = formulas[i][0];
@@ -301,10 +307,10 @@ function replaceAllShipmentItemsInSheet(spreadsheetId, shipmentId, itemsArr, shi
   }
 
   if (lastRow >= 2) {
-    sheet.getRange(2, 1, lastRow - 1, 18).clearContent();
+    sheet.getRange(2, 1, lastRow - 1, 17).clearContent();
   }
   if (keptRows.length > 0) {
-    sheet.getRange(2, 1, keptRows.length, 18).setValues(keptRows);
+    sheet.getRange(2, 1, keptRows.length, 17).setValues(keptRows);
   }
 }
 

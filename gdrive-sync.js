@@ -107,6 +107,8 @@
     const groupLabel = gInfo.hasProject ? gInfo.label : `Ghi chú: ${gInfo.label}`;
     const isDone = items.length > 0 && pCnt === items.length && issueCnt === 0;
 
+    const vehiclePayloads = window.BarcodeEngine.buildVehicleBarcodePayloads(shipment, shipment.labelDesign);
+
     return {
       id: shipment.id,
       date: shipment.date || "",
@@ -118,7 +120,8 @@
       photographedCount: pCnt,
       totalQty,
       statusText: shipment.isLocked ? "Đã khóa niêm phong" : (isDone ? "Hoàn tất" : "Đang đóng gói"),
-      staff: shipment.staff || ""
+      staff: shipment.staff || "",
+      vehicleBarcodePayload: vehiclePayloads.code128Payload
     };
   }
 
@@ -127,7 +130,6 @@
     const groupLabel = gInfo.hasProject ? gInfo.label : `Ghi chú: ${gInfo.label}`;
     const actual = (item.actualQty !== undefined && item.actualQty !== "") ? Number(item.actualQty) : (Number(item.qty) || 0);
     const qcMap = { ok: "ĐẠT", issue: "THIẾU/LỖI", pending: "CHỜ KIỂM" };
-    const payloads = window.BarcodeEngine.buildBarcodePayloads(item, shipment, shipment.labelDesign);
     const photos = item.photos || [];
     const p0 = photos[0] || null;
     const auditParts = [];
@@ -152,7 +154,6 @@
       unit: item.unit || "cái",
       qcText: qcMap[item.status] || "CHỜ KIỂM",
       photoCount: photos.length,
-      barcodePayload: payloads.code128Payload,
       auditNote: auditParts.join(" | ")
     };
   }
@@ -223,13 +224,7 @@
       });
     }
 
-    const bcDataUrl = window.BarcodeEngine.renderBarcodeToDataURL(item, shipment, shipment.labelDesign);
-    files.push({
-      name: `barcode_${item.folderId}.png`,
-      mimeType: "image/png",
-      base64: dataUrlToBase64(bcDataUrl)
-    });
-
+    // NO per-item barcode image! (1 Vehicle = 1 Master Barcode at vehicle root folder)
     files.push({
       name: `thong_tin_${item.folderId}.txt`,
       mimeType: "text/plain;charset=utf-8",
@@ -237,6 +232,15 @@
     });
 
     return files;
+  }
+
+  function buildVehicleMasterBarcodeFile(shipment) {
+    const masterBc = window.BarcodeEngine.renderShipmentMasterBarcodeDataURL(shipment);
+    return {
+      name: window.BarcodeEngine.getVehicleBarcodeFilename(shipment),
+      mimeType: "image/png",
+      base64: dataUrlToBase64(masterBc)
+    };
   }
 
   function buildOverviewFilesPayload(shipment) {
@@ -265,6 +269,7 @@
       shipmentFolderName: shipRootName,
       subFolderName,
       files,
+      rootBarcodeFile: buildVehicleMasterBarcodeFile(shipment),
       sheetMeta: buildSheetMeta(shipment),
       sheetItem: buildSheetItemRow(shipment, item)
     });
@@ -292,6 +297,7 @@
       shipmentFolderName: shipRootName,
       subFolderName: "0000_TONG_QUAN_KIEN",
       files,
+      rootBarcodeFile: buildVehicleMasterBarcodeFile(shipment),
       sheetMeta: buildSheetMeta(shipment)
     });
     if (resp.shipmentFolderId) {
@@ -451,6 +457,7 @@
     shipment.lastDriveSyncAt = Date.now();
 
     const rootFiles = [
+      buildVehicleMasterBarcodeFile(shipment),
       {
         name: "BANG_KE_XUAT_HANG.csv",
         mimeType: "text/csv;charset=utf-8",
@@ -467,14 +474,6 @@
         text: JSON.stringify(shipment, null, 2)
       }
     ];
-    if (window.BarcodeEngine && window.BarcodeEngine.renderShipmentMasterBarcodeDataURL) {
-      const masterBc = window.BarcodeEngine.renderShipmentMasterBarcodeDataURL(shipment);
-      rootFiles.push({
-        name: `barcode_kien_${window.ReportExporter.sanitizeWinName(shipment.code, "KIEN")}.png`,
-        mimeType: "image/png",
-        base64: dataUrlToBase64(masterBc)
-      });
-    }
 
     // Reconcile full item table for this shipment in Google Sheet!
     const allSheetItems = allItems.map((it) => buildSheetItemRow(shipment, it));
@@ -601,6 +600,11 @@ function doPost(e) {
           : Utilities.newBlob(String(f.text || ""), mime, fname);
         upsertFile(targetFolder, fname, blob);
       }
+      if (body.rootBarcodeFile && body.rootBarcodeFile.base64) {
+        var rbf = body.rootBarcodeFile;
+        var rbName = sanitizeName(rbf.name || "barcode_xe.png");
+        upsertFile(shipFolder, rbName, Utilities.newBlob(Utilities.base64Decode(rbf.base64), rbf.mimeType || "image/png", rbName));
+      }
       var sUrl2 = shipFolder.getUrl(), tUrl2 = targetFolder.getUrl();
       if (spreadsheetId) {
         if (body.sheetMeta) syncShipRow(spreadsheetId, body.sheetMeta, sUrl2);
@@ -630,13 +634,13 @@ function ensureTabs(ss) {
   var s1 = ss.getSheetByName("CHUYEN_XE_KIEN");
   if (!s1) {
     s1 = ss.insertSheet("CHUYEN_XE_KIEN");
-    s1.appendRow(["Mã Định Danh (ID)","Ngày Xuất","Công Trình / Phân Loại","Ghi Chú Chuyến","Chuyến Xe / Biển Số","Mã Kiện","Tổng Danh Mục VT","Đã Chụp Ảnh","Tổng SL Sản Phẩm","Trạng Thái Kiện","Người Phụ Trách","Link Folder Ảnh (Drive)","Cập Nhật Lúc"]);
+    s1.appendRow(["Mã Định Danh (ID)","Ngày Xuất","Công Trình / Phân Loại","Ghi Chú Chuyến","Chuyến Xe / Biển Số","Mã Kiện","Tổng Danh Mục VT","Đã Chụp Ảnh","Tổng SL Sản Phẩm","Trạng Thái Kiện","Người Phụ Trách","Link Folder Ảnh (Drive)","Mã Vạch Chuyến Xe","Cập Nhật Lúc"]);
     s1.setFrozenRows(1);
   }
   var s2 = ss.getSheetByName("CHI_TIET_VAT_TU");
   if (!s2) {
     s2 = ss.insertSheet("CHI_TIET_VAT_TU");
-    s2.appendRow(["Khóa Vật Tư (Key_ID)","Mã Kiện ID","Ngày Xuất","Công Trình / Ghi Chú","Chuyến Xe","Mã Kiện","Folder STT","Mã Vật Tư","Tên Vật Tư","Quy Cách / Serial","SL Yêu Cầu","SL Thực Xuất","ĐVT","Trạng Thái QC","Số Ảnh","Link Folder Ảnh VT (Drive)","Dữ Liệu Mã Vạch (Barcode)","Người Chụp & Giờ Timemark / Ghi Chú"]);
+    s2.appendRow(["Khóa Vật Tư (Key_ID)","Mã Kiện ID","Ngày Xuất","Công Trình / Ghi Chú","Chuyến Xe","Mã Kiện","Folder STT","Mã Vật Tư","Tên Vật Tư","Quy Cách / Serial","SL Yêu Cầu","SL Thực Xuất","ĐVT","Trạng Thái QC","Số Ảnh","Link Folder Ảnh VT (Drive)","Người Chụp & Giờ Timemark / Ghi Chú"]);
     s2.setFrozenRows(1);
   }
   return { s1: s1, s2: s2 };
@@ -650,7 +654,7 @@ function mkLink(ss, url, lbl) {
 function syncShipRow(sid, m, dUrl) {
   var ss = SpreadsheetApp.openById(sid), s1 = ensureTabs(ss).s1;
   var nowStr = Utilities.formatDate(new Date(), "Asia/Ho_Chi_Minh", "yyyy-MM-dd HH:mm:ss");
-  var row = [m.id, m.date||"", m.groupLabel||"", m.shipmentNote||"", m.vehicle||"", m.code||"", Number(m.itemCount)||0, Number(m.photographedCount)||0, Number(m.totalQty)||0, m.statusText||"Đang đóng gói", m.staff||"", mkLink(ss, dUrl, "📁 Mở Folder Xe/Kiện"), nowStr];
+  var row = [m.id, m.date||"", m.groupLabel||"", m.shipmentNote||"", m.vehicle||"", m.code||"", Number(m.itemCount)||0, Number(m.photographedCount)||0, Number(m.totalQty)||0, m.statusText||"Đang đóng gói", m.staff||"", mkLink(ss, dUrl, "📁 Mở Folder & Barcode Xe"), m.vehicleBarcodePayload||"", nowStr];
   var lr = s1.getLastRow();
   if (lr >= 2) {
     var ids = s1.getRange(2, 1, lr - 1, 1).getValues();
@@ -661,7 +665,7 @@ function syncShipRow(sid, m, dUrl) {
   s1.appendRow(row);
 }
 function fmtItem(ss, it, fUrl) {
-  return [it.keyId, it.shipmentId, it.date||"", it.groupLabel||"", it.vehicle||"", it.crateCode||"", "'" + String(it.folderId||"0001"), it.code||"", it.name||"", it.spec||"", Number(it.qty)||0, Number(it.actualQty)||0, it.unit||"cái", it.qcText||"CHỜ KIỂM", Number(it.photoCount)||0, mkLink(ss, fUrl, "🖼️ Xem Ảnh #" + (it.folderId||"0001")), it.barcodePayload||"", it.auditNote||""];
+  return [it.keyId, it.shipmentId, it.date||"", it.groupLabel||"", it.vehicle||"", it.crateCode||"", "'" + String(it.folderId||"0001"), it.code||"", it.name||"", it.spec||"", Number(it.qty)||0, Number(it.actualQty)||0, it.unit||"cái", it.qcText||"CHỜ KIỂM", Number(it.photoCount)||0, mkLink(ss, fUrl, "🖼️ Xem Ảnh #" + (it.folderId||"0001")), it.auditNote||""];
 }
 function upsertItemRow(sid, it, fUrl) {
   var ss = SpreadsheetApp.openById(sid), s2 = ensureTabs(ss).s2;
@@ -680,7 +684,7 @@ function replaceShipItems(sid, shipId, arr, sUrl) {
   var kept = [], linkMap = {};
   if (lr >= 2) {
     var fms = s2.getRange(2, 16, lr - 1, 1).getFormulas();
-    var vals = s2.getRange(2, 1, lr - 1, 18).getValues();
+    var vals = s2.getRange(2, 1, lr - 1, 17).getValues();
     for (var i = 0; i < vals.length; i++) {
       var r = vals[i];
       if (fms[i][0]) r[15] = fms[i][0];
@@ -693,8 +697,8 @@ function replaceShipItems(sid, shipId, arr, sUrl) {
     if (linkMap[String(arr[j].keyId)]) row[15] = linkMap[String(arr[j].keyId)];
     kept.push(row);
   }
-  if (lr >= 2) s2.getRange(2, 1, lr - 1, 18).clearContent();
-  if (kept.length > 0) s2.getRange(2, 1, kept.length, 18).setValues(kept);
+  if (lr >= 2) s2.getRange(2, 1, lr - 1, 17).clearContent();
+  if (kept.length > 0) s2.getRange(2, 1, kept.length, 17).setValues(kept);
 }
 function scanCrates(folder, batchName, results, depth) {
   if (depth < 0 || results.length >= 150) return;
