@@ -2033,7 +2033,7 @@
       if (pushUnsynced && state.summaries.length > 0) {
         const unsynced = state.summaries.filter((s) => !s.driveShipmentFolderUrl || (s.dirtyCount && s.dirtyCount > 0));
         if (unsynced.length > 0) {
-          if (!quiet) showToast(`☁️ Đang tự động đẩy ${unsynced.length} chuyến xe trên máy này lên Google Drive & Sheet...`, "info");
+          showToast(`☁️ Đang tự động đẩy ${unsynced.length} chuyến xe trên thiết bị này lên Google Drive & Sheet...`, "info");
           await window.GDriveSync.syncMultipleShipmentsToDrive(
             unsynced,
             (cIdx, cTotal, crateCode, step, total) => {

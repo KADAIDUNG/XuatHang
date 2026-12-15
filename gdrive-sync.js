@@ -9,7 +9,7 @@
   const DEFAULT_FOLDER_URL = "https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR";
   const DEFAULT_SPREADSHEET_ID = "1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU";
   const DEFAULT_SPREADSHEET_URL = "https://docs.google.com/spreadsheets/d/1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU/edit";
-  const DEFAULT_SCRIPT_URL = "";
+  const DEFAULT_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbxhekiTJ0_fskOdQtxxxRjSTgyDTpOIKYcNURiuvLPqVaXWy6v3VdNkuIaFR1mtfka-/exec";
   const LIVE_APP_BASE_URL = "https://kadaidung.github.io/XuatHang/";
   const SETTING_KEY = "gdriveConfig";
 
@@ -111,7 +111,7 @@
     config = Object.assign({}, config, partial || {});
     config.folderId = extractFolderId(config.folderId);
     config.spreadsheetId = extractSpreadsheetId(config.spreadsheetId);
-    config.scriptUrl = String(config.scriptUrl || "").trim();
+    config.scriptUrl = String(config.scriptUrl || "").trim() || DEFAULT_SCRIPT_URL;
     if (window.StorageDB) {
       await window.StorageDB.setSetting(SETTING_KEY, config);
     }
@@ -786,6 +786,7 @@ function jsonResponse(obj) {
     DEFAULT_FOLDER_URL,
     DEFAULT_SPREADSHEET_ID,
     DEFAULT_SPREADSHEET_URL,
+    DEFAULT_SCRIPT_URL,
     extractFolderId,
     extractSpreadsheetId,
     loadConfig,
