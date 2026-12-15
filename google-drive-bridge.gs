@@ -1,28 +1,20 @@
 /**
  * ============================================================================
- * CẦU NỐI GOOGLE DRIVE CHO ỨNG DỤNG XUẤT HÀNG PRO (Google Apps Script)
- * Thư mục gốc mặc định: https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR
- * ============================================================================
- * HƯỚNG DẪN CÀI ĐẶT 1 LẦN DUY NHẤT (Chỉ mất 1 phút):
- * 1. Truy cập https://script.google.com -> Nhấn "Dự án mới" (New project).
- * 2. Xóa đoạn mã mặc định, dán toàn bộ nội dung file này vào -> Nhấn Lưu (Ctrl+S).
- * 3. Ở góc trên bên phải, nhấn "Triển khai" (Deploy) -> "Tùy chọn triển khai mới" (New deployment).
- * 4. Nhấn biểu tượng bánh răng -> Chọn loại: "Ứng dụng web" (Web app):
- *    - Thực thi dưới dạng (Execute as): "Tôi" (Me)
- *    - Ai có quyền truy cập (Who has access): "Bất kỳ ai" (Anyone)
- * 5. Nhấn "Triển khai" (Deploy) -> Cấp quyền truy cập Google Drive -> Copy đường URL Web App
- *    (có dạng https://script.google.com/macros/s/...../exec) dán vào ứng dụng Xuất Hàng Pro!
+ * CẦU NỐI KÉP GOOGLE DRIVE + GOOGLE SHEETS CHO XUẤT HÀNG PRO
+ * - Lưu cây thư mục Hình ảnh & Barcode tại Drive: 1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR
+ * - Lưu & tổng hợp Dữ liệu xuất hàng tại Sheet : 1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU
  * ============================================================================
  */
 
 const DEFAULT_ROOT_FOLDER_ID = "1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR";
+const DEFAULT_SPREADSHEET_ID = "1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU";
 
 function doGet(e) {
   return jsonResponse({
     ok: true,
-    service: "XuatHangPro Google Drive Bridge",
+    service: "XuatHangPro Drive + Sheets Bridge",
     defaultFolderId: DEFAULT_ROOT_FOLDER_ID,
-    folderUrl: "https://drive.google.com/drive/folders/" + DEFAULT_ROOT_FOLDER_ID
+    defaultSpreadsheetId: DEFAULT_SPREADSHEET_ID
   });
 }
 
@@ -38,19 +30,31 @@ function doPost(e) {
     const body = JSON.parse(e.postData.contents);
     const action = body.action || "ping";
     const rootFolderId = (body.rootFolderId || DEFAULT_ROOT_FOLDER_ID).trim();
+    const spreadsheetId = (body.spreadsheetId || DEFAULT_SPREADSHEET_ID).trim();
     const rootFolder = DriveApp.getFolderById(rootFolderId);
 
-    // 1. Kiểm tra kết nối tới thư mục gốc trên Google Drive
+    // 1. Kiểm tra kết nối đồng thời tới cả Folder Drive & File Google Sheet
     if (action === "ping") {
+      let sheetTitle = "";
+      let sheetUrl = "";
+      if (spreadsheetId) {
+        const ss = SpreadsheetApp.openById(spreadsheetId);
+        ensureStandardTabs(ss);
+        sheetTitle = ss.getName();
+        sheetUrl = ss.getUrl();
+      }
       return jsonResponse({
         ok: true,
         folderId: rootFolder.getId(),
         folderName: rootFolder.getName(),
-        folderUrl: rootFolder.getUrl()
+        folderUrl: rootFolder.getUrl(),
+        spreadsheetId: spreadsheetId,
+        sheetTitle: sheetTitle,
+        sheetUrl: sheetUrl
       });
     }
 
-    // 2. Tạo hoặc lấy thư mục gốc của Xe/Kiện theo chuỗi phân cấp (VD: 2026-12-15/Cong-trinh-S2/Xe-S2_Kien-01)
+    // 2. Tạo hoặc lấy thư mục gốc của Xe/Kiện theo chuỗi phân cấp Ngày / Công trình / Xe-Kiện
     if (action === "ensure_shipment") {
       const resolved = resolveFolderChain(rootFolder, body.batchFolderName || "");
       const parentFolder = resolved.leafFolder;
@@ -61,6 +65,11 @@ function doPost(e) {
       }
       const shipFolderName = sanitizeName(body.shipmentFolderName || "XE-KIEN-01");
       const shipFolder = getOrCreateSubFolder(parentFolder, shipFolderName);
+
+      if (spreadsheetId && body.sheetMeta) {
+        syncShipmentRowToSheet(spreadsheetId, body.sheetMeta, shipFolder.getUrl());
+      }
+
       return jsonResponse({
         ok: true,
         batchFolderId: dateFolder.getId(),
@@ -71,7 +80,7 @@ function doPost(e) {
       });
     }
 
-    // 3. Đẩy 1 lô file vào thư mục con của vật tư (VD: 0001/anh_01.jpg, barcode_0001.png, thong_tin_0001.txt)
+    // 3. Đẩy file ảnh + mã vạch vào thư mục Drive VÀ cập nhật tức thời dòng dữ liệu trên Google Sheet
     if (action === "upload_batch") {
       let shipFolder;
       if (body.shipmentFolderId) {
@@ -88,66 +97,218 @@ function doPost(e) {
       }
 
       const files = body.files || [];
-      const savedFiles = [];
-
       for (let i = 0; i < files.length; i++) {
         const f = files[i];
-        const fileName = sanitizeFileName(f.name || ("file_" + (i + 1)));
+        const fileName = sanitizeName(f.name || ("file_" + (i + 1)));
         const mimeType = f.mimeType || "application/octet-stream";
+        const blob = f.base64
+          ? Utilities.newBlob(Utilities.base64Decode(f.base64), mimeType, fileName)
+          : Utilities.newBlob(String(f.text || ""), mimeType, fileName);
+        upsertFile(targetFolder, fileName, blob);
+      }
 
-        let blob;
-        if (f.base64) {
-          const bytes = Utilities.base64Decode(f.base64);
-          blob = Utilities.newBlob(bytes, mimeType, fileName);
-        } else {
-          blob = Utilities.newBlob(String(f.text || ""), mimeType, fileName);
+      const shipUrl = shipFolder.getUrl();
+      const targetUrl = targetFolder.getUrl();
+
+      // Tự động ghi/cập nhật sang Google Sheet!
+      if (spreadsheetId) {
+        if (body.sheetMeta) {
+          syncShipmentRowToSheet(spreadsheetId, body.sheetMeta, shipUrl);
         }
-
-        const saved = upsertFile(targetFolder, fileName, blob);
-        savedFiles.push({
-          name: saved.getName(),
-          id: saved.getId()
-        });
+        if (body.sheetItem) {
+          upsertSingleItemToSheet(spreadsheetId, body.sheetItem, targetUrl);
+        }
+        if (body.sheetAllItems && Array.isArray(body.sheetAllItems)) {
+          replaceAllShipmentItemsInSheet(spreadsheetId, body.sheetMeta ? body.sheetMeta.id : "", body.sheetAllItems, shipUrl);
+        }
       }
 
       return jsonResponse({
         ok: true,
         shipmentFolderId: shipFolder.getId(),
-        shipmentFolderUrl: shipFolder.getUrl(),
+        shipmentFolderUrl: shipUrl,
         targetFolderId: targetFolder.getId(),
-        targetFolderUrl: targetFolder.getUrl(),
-        savedCount: savedFiles.length,
-        files: savedFiles
+        targetFolderUrl: targetUrl
       });
     }
 
-    // 4. [TEAM SYNC] Liệt kê các kiện hàng đồng nghiệp đã đẩy lên Google Drive
+    // 4. [TEAM SYNC] Liệt kê các kiện hàng trên Google Drive
     if (action === "list_crates") {
       const crates = [];
       scanCratesInFolder(rootFolder, "", crates, 3);
       return jsonResponse({ ok: true, crates: crates });
     }
 
-    // 5. [TEAM SYNC] Kéo dữ liệu 1 kiện hàng từ Google Drive về máy để kiểm tra / chụp tiếp
+    // 5. [TEAM SYNC] Kéo dữ liệu 1 kiện hàng từ Google Drive về máy
     if (action === "pull_crate") {
-      if (!body.jsonFileId) {
-        return jsonResponse({ ok: false, error: "Thiếu jsonFileId của kiện hàng." });
-      }
       const file = DriveApp.getFileById(body.jsonFileId);
-      const content = file.getBlob().getDataAsString("UTF-8");
-      return jsonResponse({ ok: true, shipmentJson: content });
+      return jsonResponse({ ok: true, shipmentJson: file.getBlob().getDataAsString("UTF-8") });
     }
 
     return jsonResponse({ ok: false, error: "Action không hợp lệ: " + action });
   } catch (err) {
-    return jsonResponse({
-      ok: false,
-      error: err && err.message ? err.message : String(err)
-    });
+    return jsonResponse({ ok: false, error: err && err.message ? err.message : String(err) });
   } finally {
     lock.releaseLock();
   }
 }
+
+// ======================= GOOGLE SHEETS DATABASE HELPERS =======================
+
+function ensureStandardTabs(ss) {
+  let sShip = ss.getSheetByName("CHUYEN_XE_KIEN");
+  if (!sShip) {
+    sShip = ss.insertSheet("CHUYEN_XE_KIEN");
+    sShip.appendRow([
+      "Mã Định Danh (ID)", "Ngày Xuất", "Công Trình / Phân Loại", "Ghi Chú Chuyến",
+      "Chuyến Xe / Biển Số", "Mã Kiện", "Tổng Danh Mục VT", "Đã Chụp Ảnh",
+      "Tổng SL Sản Phẩm", "Trạng Thái Kiện", "Người Phụ Trách", "Link Folder Ảnh (Drive)", "Cập Nhật Lúc"
+    ]);
+    sShip.setFrozenRows(1);
+  }
+  let sItem = ss.getSheetByName("CHI_TIET_VAT_TU");
+  if (!sItem) {
+    sItem = ss.insertSheet("CHI_TIET_VAT_TU");
+    sItem.appendRow([
+      "Khóa Vật Tư (Key_ID)", "Mã Kiện ID", "Ngày Xuất", "Công Trình / Ghi Chú",
+      "Chuyến Xe", "Mã Kiện", "Folder STT", "Mã Vật Tư", "Tên Vật Tư", "Quy Cách / Serial",
+      "SL Yêu Cầu", "SL Thực Xuất", "ĐVT", "Trạng Thái QC", "Số Ảnh",
+      "Link Folder Ảnh VT (Drive)", "Dữ Liệu Mã Vạch (Barcode)", "Người Chụp & Giờ Timemark / Ghi Chú"
+    ]);
+    sItem.setFrozenRows(1);
+  }
+  return { sShip: sShip, sItem: sItem };
+}
+
+function makeHyperlinkFormula(ss, url, label) {
+  if (!url) return "";
+  const locale = String(ss.getSpreadsheetLocale() || "vi_VN").toLowerCase();
+  const sep = (locale.indexOf("vi") === 0 || locale.indexOf("de") === 0 || locale.indexOf("fr") === 0) ? ";" : ",";
+  const safeLabel = String(label || "Mở Drive").replace(/"/g, "'");
+  return '=HYPERLINK("' + url + '"' + sep + ' "' + safeLabel + '")';
+}
+
+function syncShipmentRowToSheet(spreadsheetId, meta, driveUrl) {
+  const ss = SpreadsheetApp.openById(spreadsheetId);
+  const tabs = ensureStandardTabs(ss);
+  const sheet = tabs.sShip;
+  const linkCell = makeHyperlinkFormula(ss, driveUrl, "📁 Mở Folder Xe/Kiện");
+  const nowStr = Utilities.formatDate(new Date(), "Asia/Ho_Chi_Minh", "yyyy-MM-dd HH:mm:ss");
+
+  const rowData = [
+    meta.id,
+    meta.date || "",
+    meta.groupLabel || "",
+    meta.shipmentNote || "",
+    meta.vehicle || "",
+    meta.code || "",
+    Number(meta.itemCount) || 0,
+    Number(meta.photographedCount) || 0,
+    Number(meta.totalQty) || 0,
+    meta.statusText || "Đang đóng gói",
+    meta.staff || "",
+    linkCell,
+    nowStr
+  ];
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (let i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]) === String(meta.id)) {
+        sheet.getRange(i + 2, 1, 1, rowData.length).setValues([rowData]);
+        return;
+      }
+    }
+  }
+  sheet.appendRow(rowData);
+}
+
+function formatItemSheetRow(ss, it, folderUrl) {
+  const linkCell = makeHyperlinkFormula(ss, folderUrl, "🖼️ Xem Ảnh #" + (it.folderId || "0001"));
+  return [
+    it.keyId,
+    it.shipmentId,
+    it.date || "",
+    it.groupLabel || "",
+    it.vehicle || "",
+    it.crateCode || "",
+    "'" + String(it.folderId || "0001"),
+    it.code || "",
+    it.name || "",
+    it.spec || "",
+    Number(it.qty) || 0,
+    Number(it.actualQty) || 0,
+    it.unit || "cái",
+    it.qcText || "CHỜ KIỂM",
+    Number(it.photoCount) || 0,
+    linkCell,
+    it.barcodePayload || "",
+    it.auditNote || ""
+  ];
+}
+
+function upsertSingleItemToSheet(spreadsheetId, it, itemFolderUrl) {
+  const ss = SpreadsheetApp.openById(spreadsheetId);
+  const tabs = ensureStandardTabs(ss);
+  const sheet = tabs.sItem;
+  const rowData = formatItemSheetRow(ss, it, itemFolderUrl);
+
+  const lastRow = sheet.getLastRow();
+  if (lastRow >= 2) {
+    const keys = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+    for (let i = 0; i < keys.length; i++) {
+      if (String(keys[i][0]) === String(it.keyId)) {
+        sheet.getRange(i + 2, 1, 1, rowData.length).setValues([rowData]);
+        return;
+      }
+    }
+  }
+  sheet.appendRow(rowData);
+}
+
+function replaceAllShipmentItemsInSheet(spreadsheetId, shipmentId, itemsArr, shipFolderUrl) {
+  if (!shipmentId) return;
+  const ss = SpreadsheetApp.openById(spreadsheetId);
+  const tabs = ensureStandardTabs(ss);
+  const sheet = tabs.sItem;
+
+  const lastRow = sheet.getLastRow();
+  let keptRows = [];
+  let existingLinkMap = {};
+
+  if (lastRow >= 2) {
+    const formulas = sheet.getRange(2, 16, lastRow - 1, 1).getFormulas();
+    const values = sheet.getRange(2, 1, lastRow - 1, 18).getValues();
+    for (let i = 0; i < values.length; i++) {
+      const r = values[i];
+      if (formulas[i][0]) r[15] = formulas[i][0];
+      if (String(r[1]) === String(shipmentId)) {
+        if (formulas[i][0]) existingLinkMap[String(r[0])] = formulas[i][0];
+      } else {
+        keptRows.push(r);
+      }
+    }
+  }
+
+  for (let j = 0; j < itemsArr.length; j++) {
+    const it = itemsArr[j];
+    const row = formatItemSheetRow(ss, it, shipFolderUrl);
+    if (existingLinkMap[String(it.keyId)]) {
+      row[15] = existingLinkMap[String(it.keyId)];
+    }
+    keptRows.push(row);
+  }
+
+  if (lastRow >= 2) {
+    sheet.getRange(2, 1, lastRow - 1, 18).clearContent();
+  }
+  if (keptRows.length > 0) {
+    sheet.getRange(2, 1, keptRows.length, 18).setValues(keptRows);
+  }
+}
+
+// ======================= GOOGLE DRIVE FOLDER HELPERS =======================
 
 function resolveFolderChain(rootFolder, pathStr) {
   let cur = rootFolder;
@@ -164,10 +325,15 @@ function resolveFolderChain(rootFolder, pathStr) {
 
 function getOrCreateSubFolder(parentFolder, name) {
   const iter = parentFolder.getFoldersByName(name);
-  if (iter.hasNext()) {
-    return iter.next();
+  return iter.hasNext() ? iter.next() : parentFolder.createFolder(name);
+}
+
+function upsertFile(folder, fileName, blob) {
+  const existing = folder.getFilesByName(fileName);
+  while (existing.hasNext()) {
+    existing.next().setTrashed(true);
   }
-  return parentFolder.createFolder(name);
+  return folder.createFile(blob);
 }
 
 function scanCratesInFolder(folder, batchName, results, depthLeft) {
@@ -193,29 +359,10 @@ function scanCratesInFolder(folder, batchName, results, depthLeft) {
   }
 }
 
-function upsertFile(folder, fileName, blob) {
-  const existing = folder.getFilesByName(fileName);
-  while (existing.hasNext()) {
-    const oldFile = existing.next();
-    oldFile.setTrashed(true);
-  }
-  return folder.createFile(blob);
-}
-
 function sanitizeName(str) {
-  return String(str || "FOLDER")
-    .replace(/[\\/:*?"<>|]/g, "-")
-    .trim() || "FOLDER";
-}
-
-function sanitizeFileName(str) {
-  return String(str || "file.dat")
-    .replace(/[\\/:*?"<>|]/g, "-")
-    .trim() || "file.dat";
+  return String(str || "ITEM").replace(/[\\/:*?"<>|]/g, "-").trim() || "ITEM";
 }
 
 function jsonResponse(obj) {
-  return ContentService
-    .createTextOutput(JSON.stringify(obj))
-    .setMimeType(ContentService.MimeType.JSON);
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }

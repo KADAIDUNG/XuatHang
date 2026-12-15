@@ -1,17 +1,22 @@
 /**
- * Google Drive Direct Folder Tree Synchronizer (v2 - Team Sync, Smart Delta Sync & Auto-Retry)
- * Pre-configured for target folder: https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR
+ * Dual Google Drive (Images & Barcodes) + Google Sheets (Database & Dashboard) Synchronizer
+ * - Default Drive Folder : https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR
+ * - Default Google Sheet : https://docs.google.com/spreadsheets/d/1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU/edit
  */
 
 (function () {
   const DEFAULT_FOLDER_ID = "1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR";
   const DEFAULT_FOLDER_URL = "https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR";
+  const DEFAULT_SPREADSHEET_ID = "1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU";
+  const DEFAULT_SPREADSHEET_URL = "https://docs.google.com/spreadsheets/d/1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU/edit";
   const SETTING_KEY = "gdriveConfig";
 
   let config = {
     scriptUrl: "",
     folderId: DEFAULT_FOLDER_ID,
     folderName: "Xuất Hàng",
+    spreadsheetId: DEFAULT_SPREADSHEET_ID,
+    sheetTitle: "Xuất Hàng",
     autoUpload: true
   };
 
@@ -44,12 +49,23 @@
     return DEFAULT_FOLDER_ID;
   }
 
+  function extractSpreadsheetId(input) {
+    const str = String(input || "").trim();
+    if (!str) return DEFAULT_SPREADSHEET_ID;
+    const match = str.match(/\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/);
+    if (match && match[1]) return match[1];
+    const idMatch = str.match(/^[a-zA-Z0-9_-]{15,}$/);
+    if (idMatch) return str;
+    return DEFAULT_SPREADSHEET_ID;
+  }
+
   async function loadConfig() {
     if (window.StorageDB) {
       const saved = await window.StorageDB.getSetting(SETTING_KEY, null);
       if (saved && typeof saved === "object") {
         config = Object.assign({}, config, saved);
         if (!config.folderId) config.folderId = DEFAULT_FOLDER_ID;
+        if (!config.spreadsheetId) config.spreadsheetId = DEFAULT_SPREADSHEET_ID;
       }
     }
     return config;
@@ -58,6 +74,7 @@
   async function saveConfig(partial) {
     config = Object.assign({}, config, partial || {});
     config.folderId = extractFolderId(config.folderId);
+    config.spreadsheetId = extractSpreadsheetId(config.spreadsheetId);
     config.scriptUrl = String(config.scriptUrl || "").trim();
     if (window.StorageDB) {
       await window.StorageDB.setSetting(SETTING_KEY, config);
@@ -78,11 +95,76 @@
     return idx >= 0 ? dataUrl.slice(idx + 1) : dataUrl;
   }
 
+  function buildSheetMeta(shipment) {
+    const items = shipment.items || [];
+    const pCnt = items.filter((i) => i.photos && i.photos.length > 0).length;
+    const issueCnt = items.filter((i) => i.status === "issue").length;
+    const totalQty = items.reduce((acc, i) => {
+      const q = (i.actualQty !== undefined && i.actualQty !== "") ? Number(i.actualQty) : (Number(i.qty) || 0);
+      return acc + (Number.isFinite(q) ? q : 0);
+    }, 0);
+    const gInfo = window.ReportExporter.getProjectOrNoteDisplay(shipment);
+    const groupLabel = gInfo.hasProject ? gInfo.label : `Ghi chú: ${gInfo.label}`;
+    const isDone = items.length > 0 && pCnt === items.length && issueCnt === 0;
+
+    return {
+      id: shipment.id,
+      date: shipment.date || "",
+      groupLabel,
+      shipmentNote: shipment.shipmentNote || "",
+      vehicle: shipment.vehicle || "",
+      code: shipment.code || "",
+      itemCount: items.length,
+      photographedCount: pCnt,
+      totalQty,
+      statusText: shipment.isLocked ? "Đã khóa niêm phong" : (isDone ? "Hoàn tất" : "Đang đóng gói"),
+      staff: shipment.staff || ""
+    };
+  }
+
+  function buildSheetItemRow(shipment, item) {
+    const gInfo = window.ReportExporter.getProjectOrNoteDisplay(shipment);
+    const groupLabel = gInfo.hasProject ? gInfo.label : `Ghi chú: ${gInfo.label}`;
+    const actual = (item.actualQty !== undefined && item.actualQty !== "") ? Number(item.actualQty) : (Number(item.qty) || 0);
+    const qcMap = { ok: "ĐẠT", issue: "THIẾU/LỖI", pending: "CHỜ KIỂM" };
+    const payloads = window.BarcodeEngine.buildBarcodePayloads(item, shipment, shipment.labelDesign);
+    const photos = item.photos || [];
+    const p0 = photos[0] || null;
+    const auditParts = [];
+    if (p0 && p0.capturedBy) auditParts.push(`NV: ${p0.capturedBy}`);
+    else if (shipment.staff) auditParts.push(`NV: ${shipment.staff}`);
+    if (p0 && p0.capturedAt) auditParts.push(`Lúc: ${p0.capturedAt}`);
+    if (item.note) auditParts.push(`Ghi chú: ${item.note}`);
+
+    return {
+      keyId: `${shipment.id}::${item.id}`,
+      shipmentId: shipment.id,
+      date: shipment.date || "",
+      groupLabel,
+      vehicle: shipment.vehicle || "",
+      crateCode: shipment.code || "",
+      folderId: item.folderId || "0001",
+      code: item.code || "",
+      name: item.name || "",
+      spec: item.spec || "",
+      qty: Number(item.qty) || 0,
+      actualQty: Number.isFinite(actual) ? actual : 0,
+      unit: item.unit || "cái",
+      qcText: qcMap[item.status] || "CHỜ KIỂM",
+      photoCount: photos.length,
+      barcodePayload: payloads.code128Payload,
+      auditNote: auditParts.join(" | ")
+    };
+  }
+
   async function postToBridge(payload) {
     if (!isConfigured()) {
       throw new Error("Chưa dán đường link Web App Google Apps Script.");
     }
-    const reqBody = Object.assign({ rootFolderId: config.folderId || DEFAULT_FOLDER_ID }, payload);
+    const reqBody = Object.assign({
+      rootFolderId: config.folderId || DEFAULT_FOLDER_ID,
+      spreadsheetId: config.spreadsheetId || DEFAULT_SPREADSHEET_ID
+    }, payload);
 
     const res = await fetch(config.scriptUrl, {
       method: "POST",
@@ -96,14 +178,15 @@
 
     const json = await res.json();
     if (!json || !json.ok) {
-      throw new Error((json && json.error) || "Lỗi từ Google Drive Bridge");
+      throw new Error((json && json.error) || "Lỗi từ Google Drive & Sheets Bridge");
     }
     return json;
   }
 
-  async function testConnection(tempScriptUrl, tempFolderInput) {
+  async function testConnection(tempScriptUrl, tempFolderInput, tempSheetInput) {
     const url = String(tempScriptUrl || config.scriptUrl || "").trim();
     const fid = extractFolderId(tempFolderInput || config.folderId);
+    const sid = extractSpreadsheetId(tempSheetInput || config.spreadsheetId);
     if (!url.startsWith("https://script.google.com/")) {
       throw new Error("URL Web App phải bắt đầu bằng https://script.google.com/macros/s/.../exec");
     }
@@ -111,18 +194,20 @@
     const res = await fetch(url, {
       method: "POST",
       headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "ping", rootFolderId: fid })
+      body: JSON.stringify({ action: "ping", rootFolderId: fid, spreadsheetId: sid })
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json();
     if (!data || !data.ok) {
-      throw new Error((data && data.error) || "Không truy cập được thư mục Google Drive.");
+      throw new Error((data && data.error) || "Không truy cập được Google Drive / Google Sheet.");
     }
 
     await saveConfig({
       scriptUrl: url,
       folderId: fid,
-      folderName: data.folderName || "Xuất Hàng"
+      folderName: data.folderName || "Xuất Hàng",
+      spreadsheetId: sid,
+      sheetTitle: data.sheetTitle || "Xuất Hàng"
     });
     return data;
   }
@@ -179,12 +264,17 @@
       shipmentFolderId: shipment.driveShipmentFolderId || "",
       shipmentFolderName: shipRootName,
       subFolderName,
-      files
+      files,
+      sheetMeta: buildSheetMeta(shipment),
+      sheetItem: buildSheetItemRow(shipment, item)
     });
 
     if (resp.shipmentFolderId) {
       shipment.driveShipmentFolderId = resp.shipmentFolderId;
       shipment.driveShipmentFolderUrl = resp.shipmentFolderUrl;
+    }
+    if (resp.targetFolderUrl) {
+      item.driveItemFolderUrl = resp.targetFolderUrl;
     }
     item.driveSynced = true;
     return resp;
@@ -201,7 +291,8 @@
       shipmentFolderId: shipment.driveShipmentFolderId || "",
       shipmentFolderName: shipRootName,
       subFolderName: "0000_TONG_QUAN_KIEN",
-      files
+      files,
+      sheetMeta: buildSheetMeta(shipment)
     });
     if (resp.shipmentFolderId) {
       shipment.driveShipmentFolderId = resp.shipmentFolderId;
@@ -228,7 +319,7 @@
   async function processQueue() {
     if (isProcessingQueue || !uploadQueue.length) return;
     if (typeof navigator !== "undefined" && navigator.onLine === false) {
-      emitStatus({ state: "error", text: `Chờ Wi-Fi (${uploadQueue.length} mục chờ)` });
+      emitStatus({ state: "error", text: `Chờ Wi-Fi (${uploadQueue.length})` });
       return;
     }
     isProcessingQueue = true;
@@ -249,7 +340,7 @@
 
       emitStatus({
         state: "uploading",
-        text: `Đang tải Drive (${label})...`,
+        text: `Drive+Sheet (${label})...`,
         remaining: uploadQueue.length - 1
       });
 
@@ -268,49 +359,43 @@
         }
         emitStatus({
           state: "connected",
-          text: uploadQueue.length > 0 ? `Còn ${uploadQueue.length} mục...` : `Drive đã lưu ${label} ✓`,
+          text: uploadQueue.length > 0 ? `Còn ${uploadQueue.length}...` : `Đã lưu ${label} ✓`,
           url: ship.driveShipmentFolderUrl || DEFAULT_FOLDER_URL
         });
       } catch (err) {
         task.retries = (task.retries || 0) + 1;
         if (task.retries >= 3) {
-          // Leave item.driveSynced = false so Smart Delta Sync catches it later!
           uploadQueue.shift();
         }
         emitStatus({
           state: "error",
-          text: `Mạng chập chờn (${label}) - Bấm Lưu Drive để đẩy bù`,
+          text: `Mạng chậm (${label})`,
           error: err.message
         });
-        break; // Pause queue until next trigger or Wi-Fi reconnect
+        break;
       }
     }
 
     isProcessingQueue = false;
   }
 
-  // Auto-resume queue as soon as warehouse Wi-Fi reconnects!
   if (typeof window !== "undefined") {
     window.addEventListener("online", () => {
-      if (uploadQueue.length > 0) {
-        processQueue();
-      }
+      if (uploadQueue.length > 0) processQueue();
     });
   }
 
-  /**
-   * Smart Delta Sync (or Full Sync if forceAll = true):
-   * Only uploads changed/unsynced item folders + refreshes root CSV/HTML/JSON!
-   */
   async function syncFullShipmentToDrive(shipment, onProgress, summaryCsvText = "", forceAll = false) {
     const batchName = window.ReportExporter.getBatchFolderName(shipment);
     const shipRootName = window.ReportExporter.getShipmentRootName(shipment);
+    const sheetMeta = buildSheetMeta(shipment);
 
     const ensured = await postToBridge({
       action: "ensure_shipment",
       batchFolderName: batchName,
       shipmentFolderName: shipRootName,
-      summaryCsvText: summaryCsvText || ""
+      summaryCsvText: summaryCsvText || "",
+      sheetMeta
     });
     shipment.driveShipmentFolderId = ensured.shipmentFolderId;
     shipment.driveShipmentFolderUrl = ensured.shipmentFolderUrl;
@@ -335,7 +420,7 @@
         files: ovFiles.length > 0 ? ovFiles : [{
           name: "README.txt",
           mimeType: "text/plain;charset=utf-8",
-          text: "Thư mục lưu ảnh tổng quan kiện hàng.\r\n"
+          text: "Thư mục lưu ảnh tổng quan xe / kiện hàng.\r\n"
         }]
       });
       shipment.overviewDriveSynced = true;
@@ -348,17 +433,21 @@
       if (onProgress) onProgress(step, totalSteps, subName);
 
       const files = await buildItemFilesPayload(shipment, item);
-      await postToBridge({
+      const itemResp = await postToBridge({
         action: "upload_batch",
         shipmentFolderId: ensured.shipmentFolderId,
         subFolderName: subName,
-        files
+        files,
+        sheetItem: buildSheetItemRow(shipment, item)
       });
+      if (itemResp.targetFolderUrl) {
+        item.driveItemFolderUrl = itemResp.targetFolderUrl;
+      }
       item.driveSynced = true;
     }
 
     step++;
-    if (onProgress) onProgress(step, totalSteps, "Hồ sơ & Bảng kê tổng");
+    if (onProgress) onProgress(step, totalSteps, "Cập nhật Google Sheet & Hồ sơ");
     shipment.lastDriveSyncAt = Date.now();
 
     const rootFiles = [
@@ -386,11 +475,16 @@
         base64: dataUrlToBase64(masterBc)
       });
     }
+
+    // Reconcile full item table for this shipment in Google Sheet!
+    const allSheetItems = allItems.map((it) => buildSheetItemRow(shipment, it));
     await postToBridge({
       action: "upload_batch",
       shipmentFolderId: ensured.shipmentFolderId,
       subFolderName: "",
-      files: rootFiles
+      files: rootFiles,
+      sheetMeta: buildSheetMeta(shipment),
+      sheetAllItems: allSheetItems
     });
 
     if (window.StorageDB) {
@@ -405,9 +499,6 @@
     };
   }
 
-  /**
-   * Lazy-loads each crate one by one from IndexedDB to prevent RAM overflow!
-   */
   async function syncMultipleShipmentsToDrive(shipmentSummariesOrFull, onCrateProgress) {
     const summaryCsv = window.ReportExporter.buildMultiShipmentsSummaryCSV(shipmentSummariesOrFull);
     let lastUrl = DEFAULT_FOLDER_URL;
@@ -436,34 +527,29 @@
     return lastUrl;
   }
 
-  /**
-   * TEAM COLLABORATION: List crates uploaded by teammates on Google Drive
-   */
   async function listRemoteCrates() {
     const resp = await postToBridge({ action: "list_crates" });
     return resp.crates || [];
   }
 
-  /**
-   * TEAM COLLABORATION: Pull a teammate's crate from Google Drive into local app
-   */
   async function pullRemoteCrate(jsonFileId) {
     const resp = await postToBridge({ action: "pull_crate", jsonFileId });
     if (!resp.shipmentJson) throw new Error("File dữ liệu kiện hàng rỗng.");
     const ship = JSON.parse(resp.shipmentJson);
     if (!ship || !ship.code) throw new Error("Dữ liệu kiện hàng không hợp lệ.");
-    // Mark all existing items as already synced on Drive
     (ship.items || []).forEach((it) => { it.driveSynced = true; });
     ship.overviewDriveSynced = true;
     return ship;
   }
 
-  function getBridgeSourceCode(customFolderId) {
+  function getBridgeSourceCode(customFolderId, customSheetId) {
     const fid = extractFolderId(customFolderId || config.folderId || DEFAULT_FOLDER_ID);
+    const sid = extractSpreadsheetId(customSheetId || config.spreadsheetId || DEFAULT_SPREADSHEET_ID);
     return `const DEFAULT_ROOT_FOLDER_ID = "${fid}";
+const DEFAULT_SPREADSHEET_ID = "${sid}";
 
 function doGet(e) {
-  return jsonResponse({ ok: true, defaultFolderId: DEFAULT_ROOT_FOLDER_ID });
+  return jsonResponse({ ok: true, defaultFolderId: DEFAULT_ROOT_FOLDER_ID, defaultSpreadsheetId: DEFAULT_SPREADSHEET_ID });
 }
 
 function doPost(e) {
@@ -473,9 +559,17 @@ function doPost(e) {
     const body = JSON.parse(e.postData.contents);
     const action = body.action || "ping";
     const rootFolder = DriveApp.getFolderById((body.rootFolderId || DEFAULT_ROOT_FOLDER_ID).trim());
+    const spreadsheetId = (body.spreadsheetId || DEFAULT_SPREADSHEET_ID).trim();
 
     if (action === "ping") {
-      return jsonResponse({ ok: true, folderId: rootFolder.getId(), folderName: rootFolder.getName(), folderUrl: rootFolder.getUrl() });
+      var sTitle = "", sUrl = "";
+      if (spreadsheetId) {
+        var ss = SpreadsheetApp.openById(spreadsheetId);
+        ensureTabs(ss);
+        sTitle = ss.getName();
+        sUrl = ss.getUrl();
+      }
+      return jsonResponse({ ok: true, folderId: rootFolder.getId(), folderName: rootFolder.getName(), folderUrl: rootFolder.getUrl(), spreadsheetId: spreadsheetId, sheetTitle: sTitle, sheetUrl: sUrl });
     }
     if (action === "ensure_shipment") {
       var resChain = resolveChain(rootFolder, body.batchFolderName || "");
@@ -485,6 +579,7 @@ function doPost(e) {
         upsertFile(dateF, "TONG_HOP_CAC_XE_TRONG_NGAY.csv", Utilities.newBlob(String(body.summaryCsvText), "text/csv;charset=utf-8", "TONG_HOP_CAC_XE_TRONG_NGAY.csv"));
       }
       const shipFolder = getOrCreateSubFolder(parentF, sanitizeName(body.shipmentFolderName || "XE-KIEN-01"));
+      if (spreadsheetId && body.sheetMeta) syncShipRow(spreadsheetId, body.sheetMeta, shipFolder.getUrl());
       return jsonResponse({ ok: true, batchFolderUrl: dateF.getUrl(), shipmentFolderId: shipFolder.getId(), shipmentFolderName: shipFolder.getName(), shipmentFolderUrl: shipFolder.getUrl() });
     }
     if (action === "upload_batch") {
@@ -506,7 +601,13 @@ function doPost(e) {
           : Utilities.newBlob(String(f.text || ""), mime, fname);
         upsertFile(targetFolder, fname, blob);
       }
-      return jsonResponse({ ok: true, shipmentFolderId: shipFolder.getId(), shipmentFolderUrl: shipFolder.getUrl(), targetFolderUrl: targetFolder.getUrl() });
+      var sUrl2 = shipFolder.getUrl(), tUrl2 = targetFolder.getUrl();
+      if (spreadsheetId) {
+        if (body.sheetMeta) syncShipRow(spreadsheetId, body.sheetMeta, sUrl2);
+        if (body.sheetItem) upsertItemRow(spreadsheetId, body.sheetItem, tUrl2);
+        if (body.sheetAllItems && Array.isArray(body.sheetAllItems)) replaceShipItems(spreadsheetId, body.sheetMeta ? body.sheetMeta.id : "", body.sheetAllItems, sUrl2);
+      }
+      return jsonResponse({ ok: true, shipmentFolderId: shipFolder.getId(), shipmentFolderUrl: sUrl2, targetFolderUrl: tUrl2 });
     }
     if (action === "list_crates") {
       var crates = [];
@@ -525,6 +626,76 @@ function doPost(e) {
   }
 }
 
+function ensureTabs(ss) {
+  var s1 = ss.getSheetByName("CHUYEN_XE_KIEN");
+  if (!s1) {
+    s1 = ss.insertSheet("CHUYEN_XE_KIEN");
+    s1.appendRow(["Mã Định Danh (ID)","Ngày Xuất","Công Trình / Phân Loại","Ghi Chú Chuyến","Chuyến Xe / Biển Số","Mã Kiện","Tổng Danh Mục VT","Đã Chụp Ảnh","Tổng SL Sản Phẩm","Trạng Thái Kiện","Người Phụ Trách","Link Folder Ảnh (Drive)","Cập Nhật Lúc"]);
+    s1.setFrozenRows(1);
+  }
+  var s2 = ss.getSheetByName("CHI_TIET_VAT_TU");
+  if (!s2) {
+    s2 = ss.insertSheet("CHI_TIET_VAT_TU");
+    s2.appendRow(["Khóa Vật Tư (Key_ID)","Mã Kiện ID","Ngày Xuất","Công Trình / Ghi Chú","Chuyến Xe","Mã Kiện","Folder STT","Mã Vật Tư","Tên Vật Tư","Quy Cách / Serial","SL Yêu Cầu","SL Thực Xuất","ĐVT","Trạng Thái QC","Số Ảnh","Link Folder Ảnh VT (Drive)","Dữ Liệu Mã Vạch (Barcode)","Người Chụp & Giờ Timemark / Ghi Chú"]);
+    s2.setFrozenRows(1);
+  }
+  return { s1: s1, s2: s2 };
+}
+function mkLink(ss, url, lbl) {
+  if (!url) return "";
+  var loc = String(ss.getSpreadsheetLocale() || "vi_VN").toLowerCase();
+  var sep = (loc.indexOf("vi") === 0 || loc.indexOf("de") === 0 || loc.indexOf("fr") === 0) ? ";" : ",";
+  return '=HYPERLINK("' + url + '"' + sep + ' "' + String(lbl || "Mở Drive").replace(/"/g, "'") + '")';
+}
+function syncShipRow(sid, m, dUrl) {
+  var ss = SpreadsheetApp.openById(sid), s1 = ensureTabs(ss).s1;
+  var nowStr = Utilities.formatDate(new Date(), "Asia/Ho_Chi_Minh", "yyyy-MM-dd HH:mm:ss");
+  var row = [m.id, m.date||"", m.groupLabel||"", m.shipmentNote||"", m.vehicle||"", m.code||"", Number(m.itemCount)||0, Number(m.photographedCount)||0, Number(m.totalQty)||0, m.statusText||"Đang đóng gói", m.staff||"", mkLink(ss, dUrl, "📁 Mở Folder Xe/Kiện"), nowStr];
+  var lr = s1.getLastRow();
+  if (lr >= 2) {
+    var ids = s1.getRange(2, 1, lr - 1, 1).getValues();
+    for (var i = 0; i < ids.length; i++) {
+      if (String(ids[i][0]) === String(m.id)) { s1.getRange(i + 2, 1, 1, row.length).setValues([row]); return; }
+    }
+  }
+  s1.appendRow(row);
+}
+function fmtItem(ss, it, fUrl) {
+  return [it.keyId, it.shipmentId, it.date||"", it.groupLabel||"", it.vehicle||"", it.crateCode||"", "'" + String(it.folderId||"0001"), it.code||"", it.name||"", it.spec||"", Number(it.qty)||0, Number(it.actualQty)||0, it.unit||"cái", it.qcText||"CHỜ KIỂM", Number(it.photoCount)||0, mkLink(ss, fUrl, "🖼️ Xem Ảnh #" + (it.folderId||"0001")), it.barcodePayload||"", it.auditNote||""];
+}
+function upsertItemRow(sid, it, fUrl) {
+  var ss = SpreadsheetApp.openById(sid), s2 = ensureTabs(ss).s2;
+  var row = fmtItem(ss, it, fUrl), lr = s2.getLastRow();
+  if (lr >= 2) {
+    var ks = s2.getRange(2, 1, lr - 1, 1).getValues();
+    for (var i = 0; i < ks.length; i++) {
+      if (String(ks[i][0]) === String(it.keyId)) { s2.getRange(i + 2, 1, 1, row.length).setValues([row]); return; }
+    }
+  }
+  s2.appendRow(row);
+}
+function replaceShipItems(sid, shipId, arr, sUrl) {
+  if (!shipId) return;
+  var ss = SpreadsheetApp.openById(sid), s2 = ensureTabs(ss).s2, lr = s2.getLastRow();
+  var kept = [], linkMap = {};
+  if (lr >= 2) {
+    var fms = s2.getRange(2, 16, lr - 1, 1).getFormulas();
+    var vals = s2.getRange(2, 1, lr - 1, 18).getValues();
+    for (var i = 0; i < vals.length; i++) {
+      var r = vals[i];
+      if (fms[i][0]) r[15] = fms[i][0];
+      if (String(r[1]) === String(shipId)) { if (fms[i][0]) linkMap[String(r[0])] = fms[i][0]; }
+      else kept.push(r);
+    }
+  }
+  for (var j = 0; j < arr.length; j++) {
+    var row = fmtItem(ss, arr[j], sUrl);
+    if (linkMap[String(arr[j].keyId)]) row[15] = linkMap[String(arr[j].keyId)];
+    kept.push(row);
+  }
+  if (lr >= 2) s2.getRange(2, 1, lr - 1, 18).clearContent();
+  if (kept.length > 0) s2.getRange(2, 1, kept.length, 18).setValues(kept);
+}
 function scanCrates(folder, batchName, results, depth) {
   if (depth < 0 || results.length >= 150) return;
   var subs = folder.getFolders();
@@ -573,7 +744,10 @@ function jsonResponse(obj) {
   window.GDriveSync = {
     DEFAULT_FOLDER_ID,
     DEFAULT_FOLDER_URL,
+    DEFAULT_SPREADSHEET_ID,
+    DEFAULT_SPREADSHEET_URL,
     extractFolderId,
+    extractSpreadsheetId,
     loadConfig,
     saveConfig,
     getConfig,

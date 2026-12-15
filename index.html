@@ -58,15 +58,18 @@
       <button id="btnOpenImport" class="btn btn-warning btn-sm" title="Nhập Excel/CSV hoặc tạo danh sách vật tư">
         📋 Nạp VT
       </button>
-      <div id="btnDriveSettings" class="sync-pill drive-pill" title="Cấu hình tự động lưu lên Google Drive">
+      <div id="btnDriveSettings" class="sync-pill drive-pill" title="Cấu hình tự động lưu Ảnh lên Google Drive & Dữ liệu vào Google Sheet">
         <span class="sync-dot" id="driveSyncDot"></span>
-        <span id="driveStatusText">☁️ Drive</span>
+        <span id="driveStatusText">☁️ Drive+Sheet</span>
       </div>
-      <button id="btnSyncDriveNow" class="btn btn-drive btn-sm" title="Đồng bộ nhanh các mục mới/thay đổi lên thư mục Google Drive Xuất Hàng">
-        ☁️ Lưu Drive
+      <button id="btnSyncDriveNow" class="btn btn-drive btn-sm" title="Đồng bộ Hình ảnh lên Google Drive & Dữ liệu vào Google Sheet Xuất Hàng">
+        ☁️ Lưu Drive+Sheet
       </button>
-      <a id="btnOpenDriveFolder" href="https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR" target="_blank" rel="noopener" class="btn btn-dark btn-sm" style="text-decoration:none" title="Mở thư mục kiện hàng trên Google Drive">
-        🔗
+      <a id="btnOpenDriveFolder" href="https://drive.google.com/drive/folders/1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR" target="_blank" rel="noopener" class="btn btn-dark btn-sm" style="text-decoration:none" title="Mở thư mục hình ảnh trên Google Drive">
+        📁
+      </a>
+      <a id="btnOpenGoogleSheet" href="https://docs.google.com/spreadsheets/d/1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU/edit" target="_blank" rel="noopener" class="btn btn-dark btn-sm" style="text-decoration:none;border-color:#22c55e;color:#86efac" title="Mở bảng dữ liệu Google Sheet Xuất Hàng">
+        📗 Sheet
       </a>
 
       <!-- Compact Export Dropdown Menu -->
@@ -788,17 +791,17 @@
     </div>
   </div>
 
-  <!-- ======================= MODAL: GOOGLE DRIVE CONNECTION ======================= -->
+  <!-- ======================= MODAL: GOOGLE DRIVE + GOOGLE SHEETS CONNECTION ======================= -->
   <div id="modalGDrive" class="modal-backdrop">
-    <div class="modal-box" style="max-width:620px">
+    <div class="modal-box" style="max-width:640px">
       <div class="modal-header">
-        <span>☁️ Kết Nối Cây Thư Mục Lên Google Drive</span>
+        <span>☁️ Kết Nối Kép: Ảnh Trên Google Drive + Data Trên Google Sheet</span>
         <button class="btn btn-outline btn-sm" data-close-modal="modalGDrive">✕</button>
       </div>
       <div class="modal-body">
         <div class="form-grid">
           <div class="field col-12">
-            <label for="inpDriveFolderUrl">Thư mục Google Drive đích (Đã điền sẵn thư mục của bạn)</label>
+            <label for="inpDriveFolderUrl">1. Thư mục Google Drive lưu Hình ảnh & Mã vạch (Đã gắn sẵn)</label>
             <div style="display:flex;gap:6px">
               <input
                 id="inpDriveFolderUrl"
@@ -813,12 +816,32 @@
                 rel="noopener"
                 class="btn btn-outline"
                 style="text-decoration:none"
-              >↗️ Mở Folder</a>
+              >↗️ Drive</a>
             </div>
           </div>
 
           <div class="field col-12">
-            <label for="inpAppsScriptUrl">Đường dẫn Web App Cầu Nối (Google Apps Script URL) *</label>
+            <label for="inpGoogleSheetUrl">2. File Google Sheet lưu Dữ liệu & Báo cáo tổng hợp (Đã gắn sẵn)</label>
+            <div style="display:flex;gap:6px">
+              <input
+                id="inpGoogleSheetUrl"
+                type="text"
+                class="input mono"
+                value="https://docs.google.com/spreadsheets/d/1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU/edit"
+              />
+              <a
+                id="lnkVerifyGoogleSheet"
+                href="https://docs.google.com/spreadsheets/d/1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU/edit"
+                target="_blank"
+                rel="noopener"
+                class="btn btn-outline"
+                style="text-decoration:none"
+              >↗️ Sheet</a>
+            </div>
+          </div>
+
+          <div class="field col-12">
+            <label for="inpAppsScriptUrl">3. Đường dẫn Web App Cầu Nối (Google Apps Script URL) *</label>
             <input
               id="inpAppsScriptUrl"
               type="text"
@@ -830,7 +853,7 @@
           <div class="field col-12">
             <label class="check-item" style="font-weight:700;background:#f0fdf4;border:1px solid #bbf7d0;padding:8px 10px;border-radius:6px">
               <input type="checkbox" id="chkDriveAutoUpload" checked />
-              Tự động tạo folder & đẩy ảnh + mã vạch lên Google Drive ngay mỗi khi bấm chụp
+              Tự động lưu Ảnh vào Drive & ghi Dữ liệu + Link xem ảnh vào Google Sheet ngay mỗi khi bấm chụp
             </label>
           </div>
         </div>
@@ -847,11 +870,9 @@
             </div>
           </div>
           <ol style="margin:6px 0 0;padding-left:18px;color:#334155">
-            <li>Nhấn nút <strong>"1. Copy Mã Cầu Nối"</strong> ở trên (mã đã gắn sẵn ID folder <code>1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR</code>), sau đó mở <strong>script.google.com</strong> (bằng tài khoản Google có quyền ghi vào folder này) → Chọn <strong>Dự án mới</strong>.</li>
-            <li>Xóa mã cũ trong khung soạn thảo, nhấn <code>Ctrl + V</code> dán mã vừa copy vào → Nhấn <code>Ctrl + S</code> để lưu.</li>
-            <li>Nhấn nút <strong>Triển khai (Deploy)</strong> ở góc phải trên → <strong>Tùy chọn triển khai mới (New deployment)</strong> → Chọn loại <strong>Ứng dụng web (Web app)</strong>:
-              <br/>• <em>Thực thi dưới dạng:</em> <strong>Tôi (Me)</strong> &nbsp;|&nbsp; <em>Ai có quyền truy cập:</em> <strong>Bất kỳ ai (Anyone)</strong>.</li>
-            <li>Nhấn <strong>Triển khai</strong> → Cấp quyền truy cập Drive → Copy đường link <code>https://script.google.com/macros/s/.../exec</code> dán vào ô phía trên và bấm <strong>Kiểm Tra & Lưu Kết Nối</strong>!</li>
+            <li>Nhấn nút <strong>"1. Copy Mã Cầu Nối"</strong> ở trên (mã đã gắn sẵn cả Folder Drive <code>1jphKc4fBj88SJUOCrOHgcwEF-wK4m8BR</code> &amp; Google Sheet <code>1yoXpUBKMZ3RJEj4KVnJut3kskn_jGNSVOkLQ9eacqeU</code>), sau đó mở <strong>script.google.com</strong> → dán mã vào &amp; nhấn <code>Ctrl + S</code>.</li>
+            <li>Nhấn <strong>Triển khai (Deploy)</strong> → <strong>Tùy chọn triển khai mới (New deployment)</strong> → Chọn loại <strong>Ứng dụng web (Web app)</strong> (Thực thi dưới dạng: <strong>Tôi</strong> | Quyền truy cập: <strong>Bất kỳ ai</strong>).</li>
+            <li>Cấp quyền Google Drive &amp; Google Sheets → Copy đường link <code>https://script.google.com/macros/s/.../exec</code> dán vào mục số 3 ở trên và bấm <strong>Kiểm Tra &amp; Lưu Kết Nối</strong>!</li>
           </ol>
           <div style="margin-top:8px;padding-top:8px;border-top:1px dashed #cbd5e1;color:#475569;font-size:11.5px">
             💡 <strong>Cách thay thế (nếu máy đã cài Google Drive for Desktop):</strong> Bạn có thể bấm nút <strong>"Ổ cứng"</strong> trên thanh công cụ và chọn trực tiếp thư mục này trong ổ đĩa <code>G:\My Drive\...</code> để lưu trực tiếp từ máy tính.

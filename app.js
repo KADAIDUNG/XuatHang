@@ -331,11 +331,17 @@
   }
 
   function updateOpenDriveLink() {
-    const lnk = $("btnOpenDriveFolder");
-    if (!lnk || !window.GDriveSync) return;
+    if (!window.GDriveSync) return;
     const cfg = window.GDriveSync.getConfig();
-    const shipUrl = state.currentShipment && state.currentShipment.driveShipmentFolderUrl;
-    lnk.href = shipUrl || `https://drive.google.com/drive/folders/${cfg.folderId || window.GDriveSync.DEFAULT_FOLDER_ID}`;
+    const lnk = $("btnOpenDriveFolder");
+    if (lnk) {
+      const shipUrl = state.currentShipment && state.currentShipment.driveShipmentFolderUrl;
+      lnk.href = shipUrl || `https://drive.google.com/drive/folders/${cfg.folderId || window.GDriveSync.DEFAULT_FOLDER_ID}`;
+    }
+    const sheetLnk = $("btnOpenGoogleSheet");
+    if (sheetLnk) {
+      sheetLnk.href = `https://docs.google.com/spreadsheets/d/${cfg.spreadsheetId || window.GDriveSync.DEFAULT_SPREADSHEET_ID}/edit`;
+    }
   }
 
   function refreshDrivePillUI(customStatus) {
@@ -354,10 +360,9 @@
     const cfg = window.GDriveSync.getConfig();
     if (window.GDriveSync.isConfigured()) {
       pill.classList.add("connected");
-      const label = cfg.folderName ? cfg.folderName : "Drive";
-      txt.textContent = `☁️ ${label}${cfg.autoUpload ? " (Auto)" : ""}`;
+      txt.textContent = `☁️ Drive+Sheet${cfg.autoUpload ? " (Auto)" : ""}`;
     } else {
-      txt.textContent = "☁️ Drive";
+      txt.textContent = "☁️ Drive+Sheet";
     }
     updateOpenDriveLink();
   }
@@ -3133,8 +3138,11 @@
     function openGDriveModal() {
       const cfg = window.GDriveSync.getConfig();
       const folderUrl = `https://drive.google.com/drive/folders/${cfg.folderId || window.GDriveSync.DEFAULT_FOLDER_ID}`;
+      const sheetUrl = `https://docs.google.com/spreadsheets/d/${cfg.spreadsheetId || window.GDriveSync.DEFAULT_SPREADSHEET_ID}/edit`;
       $("inpDriveFolderUrl").value = folderUrl;
       $("lnkVerifyDriveFolder").href = folderUrl;
+      $("inpGoogleSheetUrl").value = sheetUrl;
+      $("lnkVerifyGoogleSheet").href = sheetUrl;
       $("inpAppsScriptUrl").value = cfg.scriptUrl || "";
       $("chkDriveAutoUpload").checked = cfg.autoUpload !== false;
       $("driveTestResultBox").style.display = "none";
@@ -3148,16 +3156,21 @@
       $("lnkVerifyDriveFolder").href = `https://drive.google.com/drive/folders/${fid}`;
     });
 
+    $("inpGoogleSheetUrl").addEventListener("input", (e) => {
+      const sid = window.GDriveSync.extractSpreadsheetId(e.target.value);
+      $("lnkVerifyGoogleSheet").href = `https://docs.google.com/spreadsheets/d/${sid}/edit`;
+    });
+
     $("chkDriveAutoUpload").addEventListener("change", async (e) => {
       await window.GDriveSync.saveConfig({ autoUpload: e.target.checked });
       refreshDrivePillUI();
     });
 
     $("btnCopyAppsScript").addEventListener("click", async () => {
-      const code = window.GDriveSync.getBridgeSourceCode($("inpDriveFolderUrl").value);
+      const code = window.GDriveSync.getBridgeSourceCode($("inpDriveFolderUrl").value, $("inpGoogleSheetUrl").value);
       try {
         await navigator.clipboard.writeText(code);
-        showToast("📋 Đã copy Mã Cầu Nối Google Drive!", "success");
+        showToast("📋 Đã copy Mã Cầu Nối Kép (Google Drive + Google Sheet)!", "success");
       } catch (_) {
         const ta = document.createElement("textarea");
         ta.value = code;
@@ -3165,7 +3178,7 @@
         ta.select();
         document.execCommand("copy");
         ta.remove();
-        showToast("📋 Đã copy Mã Cầu Nối Google Drive!", "success");
+        showToast("📋 Đã copy Mã Cầu Nối Kép (Drive + Sheet)!", "success");
       }
     });
 
@@ -3174,15 +3187,16 @@
       const box = $("driveTestResultBox");
       const scriptUrl = $("inpAppsScriptUrl").value.trim();
       const folderInput = $("inpDriveFolderUrl").value.trim();
+      const sheetInput = $("inpGoogleSheetUrl").value.trim();
       const autoUpload = $("chkDriveAutoUpload").checked;
 
-      await window.GDriveSync.saveConfig({ folderId: folderInput, autoUpload });
+      await window.GDriveSync.saveConfig({ folderId: folderInput, spreadsheetId: sheetInput, autoUpload });
 
       if (!scriptUrl) {
         box.style.display = "block";
         box.style.background = "#fef3c7";
         box.style.color = "#92400e";
-        box.textContent = "⚠️ Vui lòng dán đường dẫn Web App (Google Apps Script URL) để bật đồng bộ.";
+        box.textContent = "⚠️ Vui lòng dán đường dẫn Web App (Google Apps Script URL) để bật đồng bộ Drive & Sheet.";
         refreshDrivePillUI();
         return;
       }
@@ -3191,21 +3205,21 @@
       btn.textContent = "⏳ Đang kiểm tra...";
       box.style.display = "none";
       try {
-        const info = await window.GDriveSync.testConnection(scriptUrl, folderInput);
+        const info = await window.GDriveSync.testConnection(scriptUrl, folderInput, sheetInput);
         await window.GDriveSync.saveConfig({ autoUpload });
         box.style.display = "block";
         box.style.background = "#dcfce7";
         box.style.color = "#166534";
-        box.textContent = `✅ Kết nối thành công tới thư mục Google Drive: "${info.folderName}"!`;
+        box.textContent = `✅ Đã kết nối Folder Ảnh Drive "${info.folderName}" & Bảng tính Sheet "${info.sheetTitle || "Xuất Hàng"}"!`;
         refreshDrivePillUI();
         renderFolderTree();
         playBeep(1040, 120);
-        showToast(`☁️ Đã kết nối Google Drive: "${info.folderName}"`, "success");
+        showToast(`☁️ Đã kết nối Drive "${info.folderName}" + Sheet "${info.sheetTitle || "Xuất Hàng"}"`, "success");
       } catch (err) {
         box.style.display = "block";
         box.style.background = "#fee2e2";
         box.style.color = "#991b1b";
-        box.textContent = `❌ Lỗi: ${err.message}`;
+        box.textContent = `❌ Lỗi: ${err.message} (Nhớ cập nhật triển khai mới cho Mã Cầu Nối có quyền Google Sheets).`;
         refreshDrivePillUI({ state: "error", text: "Lỗi kết nối" });
       } finally {
         btn.disabled = false;
