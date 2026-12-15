@@ -1,6 +1,5 @@
 /**
- * IndexedDB Storage Layer for XuatHangPro (v2 - Multi-Crate Lazy-Load Architecture)
- * Keeps memory footprint low (<60MB RAM) even with 200+ crates and thousands of photos!
+ * IndexedDB Storage Layer for XuatHangPro (Clean Production Edition)
  */
 
 (function () {
@@ -60,8 +59,7 @@
         photoCount: pCount,
         capturedAt: firstPhoto ? (firstPhoto.capturedAt || "") : "",
         capturedBy: firstPhoto ? (firstPhoto.capturedBy || s.staff || "") : (s.staff || ""),
-        // Pre-lowercased search token for sub-millisecond scanning across 10,000+ items!
-        _q: `${s.code || ""} ${s.batchGroup || ""} ${s.customer || ""} ${it.folderId || ""} ${it.code || ""} ${it.name || ""} ${it.spec || ""} ${it.note || ""} ${firstPhoto && firstPhoto.capturedBy ? firstPhoto.capturedBy : (s.staff || "")}`.toLowerCase()
+        _q: `${s.code || ""} ${s.project || ""} ${s.shipmentNote || ""} ${s.vehicle || ""} ${it.folderId || ""} ${it.code || ""} ${it.name || ""} ${it.spec || ""} ${it.note || ""} ${firstPhoto && firstPhoto.capturedBy ? firstPhoto.capturedBy : (s.staff || "")}`.toLowerCase()
       });
     }
 
@@ -99,9 +97,6 @@
     };
   }
 
-  /**
-   * Lightweight cursor scan: reads summaries without holding all base64 photos in memory!
-   */
   async function getAllShipmentSummaries() {
     const db = await openDB();
     return new Promise((resolve, reject) => {
@@ -133,20 +128,6 @@
     });
   }
 
-  async function getAllShipments() {
-    const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE_SHIPMENTS, "readonly");
-      const req = tx.objectStore(STORE_SHIPMENTS).getAll();
-      req.onsuccess = () => {
-        const list = req.result || [];
-        list.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
-        resolve(list);
-      };
-      req.onerror = () => reject(req.error);
-    });
-  }
-
   async function saveShipment(shipment) {
     const db = await openDB();
     shipment.updatedAt = Date.now();
@@ -163,6 +144,16 @@
     return new Promise((resolve, reject) => {
       const tx = db.transaction(STORE_SHIPMENTS, "readwrite");
       tx.objectStore(STORE_SHIPMENTS).delete(id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  async function clearAllShipments() {
+    const db = await openDB();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE_SHIPMENTS, "readwrite");
+      tx.objectStore(STORE_SHIPMENTS).clear();
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -192,9 +183,9 @@
     extractSummary,
     getAllShipmentSummaries,
     getShipmentById,
-    getAllShipments,
     saveShipment,
     deleteShipment,
+    clearAllShipments,
     getSetting,
     setSetting
   };

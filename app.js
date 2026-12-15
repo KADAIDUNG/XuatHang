@@ -129,7 +129,14 @@
     if (miniTag) miniTag.style.display = showTm ? "none" : "block";
 
     const ship = state.currentShipment;
-    if (!ship) return;
+    if (!ship) {
+      $("tmLineProject").textContent = "🚚 Chưa chọn Chuyến xe / Công trình";
+      $("tmLineItem").textContent = "📦 Nhấn nút [+ Xe] để tạo chuyến xuất thực tế";
+      const op0 = state.operatorName || "";
+      const loc0 = state.timemarkLoc || "Kho Xuất Hàng";
+      $("tmLineMeta").textContent = `${op0 ? "👷 NV: " + op0 + "  •  " : ""}📍 ${loc0}`;
+      return;
+    }
 
     const groupInfo = window.ReportExporter.getProjectOrNoteDisplay(ship);
     const veh = ship.vehicle ? `${ship.vehicle} (${ship.code})` : ship.code;
@@ -199,29 +206,19 @@
     return candidate;
   }
 
-  function createDefaultShipment(code = "KIEN-001", count = 10, prefix = "VT", extra = {}) {
-    const sampleItems = [
-      { name: "Bu lông lục giác inox 304", spec: "M10x40mm", qty: 50, unit: "con" },
-      { name: "Đai ốc khóa inox 304", spec: "M10 DIN985", qty: 50, unit: "con" },
-      { name: "Cảm biến tiệm cận Omron", spec: "E2E-X5ME1 24VDC", qty: 4, unit: "cái" },
-      { name: "Aptomat 3 pha Schneider", spec: "EZ9F34332 32A", qty: 2, unit: "cái" },
-      { name: "Động cơ Servo Mitsubishi", spec: "HG-KR73J 750W", qty: 1, unit: "bộ" }
-    ];
-
+  function createDefaultShipment(code = "Kien-01", count = 0, prefix = "VT", extra = {}) {
     const items = [];
     for (let i = 1; i <= count; i++) {
       const folderId = String(i).padStart(4, "0");
-      const sample = extra.useSamples && i <= sampleItems.length ? sampleItems[i - 1] : null;
-      const qty = sample ? sample.qty : 1;
       items.push({
         id: `item_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
         folderId,
         code: `${prefix}-${folderId}`,
-        name: sample ? sample.name : `Vật tư ${folderId}`,
-        spec: sample ? sample.spec : "",
-        qty,
-        actualQty: qty,
-        unit: sample ? sample.unit : "cái",
+        name: `Vật tư ${folderId}`,
+        spec: "",
+        qty: 1,
+        actualQty: 1,
+        unit: "cái",
         status: "pending",
         note: "",
         driveSynced: false,
@@ -368,6 +365,17 @@
   function renderShipmentSelector() {
     const sel = $("shipmentSelect");
     sel.innerHTML = "";
+    $("totalCratesBadge").textContent = state.summaries.length;
+
+    if (state.summaries.length === 0) {
+      const emptyOpt = document.createElement("option");
+      emptyOpt.value = "";
+      emptyOpt.textContent = "— Chưa có chuyến xe / kiện nào (Nhấn + Xe) —";
+      sel.appendChild(emptyOpt);
+      $("lockedCrateBanner").style.display = "none";
+      updateOpenDriveLink();
+      return;
+    }
 
     // Group dropdown cleanly by Construction Project (or Note if no project!)
     const grouped = {};
@@ -396,8 +404,6 @@
       sel.appendChild(optGroup);
     });
 
-    $("totalCratesBadge").textContent = state.summaries.length;
-
     if (state.currentShipment) {
       $("folderNamingSelect").value = state.currentShipment.folderNaming || "id_only";
       syncDesignerControlsFromShipment();
@@ -413,7 +419,16 @@
 
   function renderStats() {
     const ship = state.currentShipment;
-    if (!ship) return;
+    if (!ship) {
+      $("statTotal").textContent = "0";
+      $("statPhotographed").textContent = "0";
+      $("statOk").textContent = "0";
+      $("statIssue").textContent = "0";
+      $("progressPercentText").textContent = "0% (0/0)";
+      $("progressBarFill").style.width = "0%";
+      $("mobTabStat").textContent = "0/0";
+      return;
+    }
     const items = ship.items || [];
     const total = items.length;
     const photographed = items.filter((i) => i.photos && i.photos.length > 0).length;
@@ -450,8 +465,17 @@
   function renderFolderTree() {
     const container = $("folderTreeContainer");
     const ship = state.currentShipment;
-    if (!ship) {
-      container.innerHTML = "";
+    if (!ship || state.summaries.length === 0) {
+      container.innerHTML = `
+        <div style="padding:26px 14px;text-align:center;background:#f8fafc;border:1.5px dashed #cbd5e1;border-radius:10px;margin-top:6px">
+          <div style="font-size:32px;margin-bottom:8px">🚚</div>
+          <div style="font-weight:800;font-size:13.5px;color:#0f172a;margin-bottom:6px">Hệ thống đang trống sạch (0 dữ liệu mẫu)</div>
+          <div style="font-size:12px;color:#64748b;margin-bottom:14px;line-height:1.5">
+            Sẵn sàng cho bạn chạy thực nghiệm.<br/>Hãy tạo chuyến xe / công trình đầu tiên để bắt đầu!
+          </div>
+          <button type="button" class="btn btn-primary" data-empty-create="1">➕ Tạo Chuyến Xe / Công Trình</button>
+        </div>
+      `;
       return;
     }
 
@@ -629,7 +653,39 @@
 
   function renderActiveWorkspace() {
     const ship = state.currentShipment;
-    if (!ship) return;
+    if (!ship) {
+      $("activeFolderBadge").textContent = "#----";
+      $("activeItemTitle").textContent = "Chưa có chuyến xe / kiện hàng";
+      $("qcButtonsWrap").style.display = "none";
+      $("itemFormCard").style.display = "none";
+      $("overviewInfoCard").style.display = "none";
+      $("galleryTitleText").textContent = "🖼️ Ảnh đã lưu (0 ảnh)";
+      $("photoGalleryGrid").innerHTML = `
+        <div class="empty-photos" style="padding:28px 16px">
+          <div style="font-weight:800;color:#0f172a;margin-bottom:6px">Chưa có chuyến xe / kiện hàng nào</div>
+          <div style="margin-bottom:12px">Nhấn nút <strong>"+ Xe"</strong> ở thanh trên cùng để tạo Công trình (hoặc Ghi chú) và bắt đầu chụp thực nghiệm.</div>
+        </div>
+      `;
+      const canvas = $("barcodePreviewCanvas");
+      if (canvas) {
+        canvas.width = 480;
+        canvas.height = 180;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(0, 0, 480, 180);
+        ctx.strokeStyle = "#cbd5e1";
+        ctx.strokeRect(4, 4, 472, 172);
+        ctx.fillStyle = "#64748b";
+        ctx.font = '700 14px "Segoe UI", Arial, sans-serif';
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText("Mã vạch sẽ tự sinh khi có vật tư", 240, 90);
+      }
+      $("barcodeFilenameHint").textContent = "📁 Chưa chọn vật tư";
+      $("encodedPayloadPreview").textContent = "(Chưa có dữ liệu vật tư)";
+      $("txtFilePreview").textContent = "(Chưa có dữ liệu vật tư)";
+      return;
+    }
     const fullRelRoot = window.ReportExporter.getShipmentFullRelativePath(ship);
     const locked = Boolean(ship.isLocked);
 
@@ -1202,6 +1258,11 @@
   }
 
   async function captureFromCamera(createNewItemFirst = false) {
+    if (!state.currentShipment) {
+      showToast("Hãy tạo Chuyến xe / Công trình đầu tiên trước khi chụp ảnh!", "info");
+      $("btnNewShipment").click();
+      return;
+    }
     if (!checkNotLocked()) return;
 
     // Seamless Mobile Fallback: If opened on smartphone via LAN HTTP where WebRTC getUserMedia is restricted,
@@ -1246,6 +1307,11 @@
   }
 
   async function handleUploadedFiles(fileList) {
+    if (!state.currentShipment) {
+      showToast("Hãy tạo Chuyến xe / Công trình đầu tiên trước khi tải ảnh!", "info");
+      $("btnNewShipment").click();
+      return;
+    }
     if (!checkNotLocked()) return;
     if (!fileList || !fileList.length) return;
     for (let i = 0; i < fileList.length; i++) {
@@ -1678,7 +1744,7 @@
           <td style="text-align:right;white-space:nowrap">
             <button class="btn btn-primary btn-sm" data-open-crate="${s.id}">Mở</button>
             <button class="btn btn-outline btn-sm" data-clone-crate="${s.id}" title="Nhân bản danh sách vật tư của kiện này sang kiện mới (không lấy ảnh cũ)">📑 Nhân bản</button>
-            <button class="btn btn-danger-outline btn-sm" data-del-crate="${s.id}" ${state.summaries.length <= 1 ? "disabled" : ""} title="Xóa kiện">🗑️</button>
+            <button class="btn btn-danger-outline btn-sm" data-del-crate="${s.id}" title="Xóa xe/kiện này">🗑️</button>
           </td>
         </tr>
       `;
@@ -1686,6 +1752,10 @@
   }
 
   function quickAddOneItem(silentToast = false) {
+    if (!state.currentShipment) {
+      $("btnNewShipment").click();
+      return null;
+    }
     if (!checkNotLocked()) return null;
     const ship = state.currentShipment;
     if (!ship) return null;
@@ -2742,19 +2812,42 @@
       }
 
       const delBtn = e.target.closest("[data-del-crate]");
-      if (delBtn && state.summaries.length > 1) {
+      if (delBtn) {
         const id = delBtn.getAttribute("data-del-crate");
         const found = state.summaries.find((s) => s.id === id);
-        if (!found || !confirm(`Xóa kiện hàng "${found.code}" (${found.itemCount} vật tư)?`)) return;
+        if (!found || !confirm(`Xóa "${found.vehicle || found.code}" (${found.itemCount} vật tư)?`)) return;
         await window.StorageDB.deleteShipment(id);
         state.summaries = state.summaries.filter((s) => s.id !== id);
-        if (state.currentShipment && state.currentShipment.id === id) {
+        if (state.summaries.length === 0) {
+          state.currentShipment = null;
+          state.selectedId = null;
+          renderAll();
+        } else if (state.currentShipment && state.currentShipment.id === id) {
           await loadAndSwitchShipment(state.summaries[0].id);
         } else {
           renderShipmentSelector();
         }
         renderCrateManagerModal();
       }
+    });
+
+    $("btnClearAllData").addEventListener("click", async () => {
+      if (!state.summaries.length) {
+        showToast("Hệ thống đã trống sạch sẵn rồi!", "info");
+        return;
+      }
+      if (!confirm(`⚠️ XÓA SẠCH DỮ LIỆU:\nBạn có chắc chắn muốn xóa toàn bộ ${state.summaries.length} chuyến xe/kiện hàng trên máy này để làm mới từ đầu không?`)) {
+        return;
+      }
+      await window.StorageDB.clearAllShipments();
+      await window.StorageDB.setSetting("lastShipmentId", null);
+      state.summaries = [];
+      state.currentShipment = null;
+      state.selectedId = null;
+      state.expandedIds.clear();
+      renderCrateManagerModal();
+      renderAll();
+      showToast("🧹 Đã xóa sạch toàn bộ dữ liệu! Hệ thống sẵn sàng chạy thực nghiệm.", "success");
     });
 
     $("btnSyncAllCratesDrive").addEventListener("click", async () => {
@@ -2839,7 +2932,7 @@
       $("shipStaffInput").value = state.operatorName || (state.currentShipment && state.currentShipment.staff) || "";
       $("shipPrefixInput").value = "VT";
       $("folderNamingSelect").value = (state.currentShipment && state.currentShipment.folderNaming) || "id_only";
-      $("shipInitialCount").value = "30";
+      $("shipInitialCount").value = "0";
       $("initialCountWrap").style.display = "block";
       $("btnDeleteShipment").style.display = "none";
       $("modalShipment").classList.add("open");
@@ -2879,7 +2972,7 @@
       $("shipPrefixInput").value = s.prefix || "VT";
       $("folderNamingSelect").value = s.folderNaming || "id_only";
       $("initialCountWrap").style.display = "none";
-      $("btnDeleteShipment").style.display = state.summaries.length > 1 ? "inline-flex" : "none";
+      $("btnDeleteShipment").style.display = "inline-flex";
       $("modalShipment").classList.add("open");
     });
 
@@ -2935,14 +3028,20 @@
     });
 
     $("btnDeleteShipment").addEventListener("click", async () => {
-      if (!state.currentShipment || state.summaries.length <= 1) return;
-      if (!confirm(`Xóa kiện hàng "${state.currentShipment.code}"?`)) return;
+      if (!state.currentShipment) return;
+      if (!confirm(`Xóa "${state.currentShipment.vehicle || state.currentShipment.code}"?`)) return;
       const delId = state.currentShipment.id;
       await window.StorageDB.deleteShipment(delId);
       state.summaries = state.summaries.filter((s) => s.id !== delId);
       $("modalShipment").classList.remove("open");
-      await loadAndSwitchShipment(state.summaries[0].id);
-      showToast("Đã xóa kiện hàng.", "info");
+      if (state.summaries.length > 0) {
+        await loadAndSwitchShipment(state.summaries[0].id);
+      } else {
+        state.currentShipment = null;
+        state.selectedId = null;
+        renderAll();
+      }
+      showToast("Đã xóa chuyến xe / kiện hàng.", "info");
     });
 
     // Folder renumber & Quick add
@@ -3155,8 +3254,12 @@
       }
     });
 
-    // Folder Tree click (supports switching between Vehicle/Crates directly inside the tree!)
+    // Folder Tree click (supports switching between Vehicle/Crates & empty-state quick create!)
     $("folderTreeContainer").addEventListener("click", async (e) => {
+      if (e.target.closest("[data-empty-create]")) {
+        $("btnNewShipment").click();
+        return;
+      }
       const switchCrateHeader = e.target.closest("[data-switch-crate]");
       if (switchCrateHeader) {
         const targetCrateId = switchCrateHeader.getAttribute("data-switch-crate");
@@ -3616,57 +3719,25 @@
         refreshDrivePillUI();
       }
 
-      let summaries = await window.StorageDB.getAllShipmentSummaries();
-
-      // Replace old generic "Đơn hàng mẫu (...)" demo crates seen in user's browser with the clean Project/Note structure!
-      const isLegacySampleCrates =
-        summaries &&
-        summaries.length > 0 &&
-        summaries.every((s) => String(s.customer || "").startsWith("Đơn hàng mẫu ("));
-
-      if (isLegacySampleCrates) {
-        for (const oldS of summaries) {
-          await window.StorageDB.deleteShipment(oldS.id);
-        }
-        summaries = [];
+      // One-time wipe of all sample/demo data so user starts with a 100% clean slate for field testing!
+      const wipedFlag = await window.StorageDB.getSetting("wipedAllSampleData_v1", false);
+      if (!wipedFlag) {
+        await window.StorageDB.clearAllShipments();
+        await window.StorageDB.setSetting("lastShipmentId", null);
+        await window.StorageDB.setSetting("wipedAllSampleData_v1", true);
       }
 
+      const summaries = await window.StorageDB.getAllShipmentSummaries();
       if (summaries && summaries.length > 0) {
         state.summaries = summaries;
         const lastId = await window.StorageDB.getSetting("lastShipmentId", null);
         const targetId = summaries.some((s) => s.id === lastId) ? lastId : summaries[0].id;
         await loadAndSwitchShipment(targetId);
       } else {
-        const today = new Date().toISOString().slice(0, 10);
-        const xeS2 = createDefaultShipment("Kien-01", 30, "S2", {
-          project: "Công trình S2",
-          shipmentNote: "",
-          vehicle: "Xe S2",
-          date: today,
-          useSamples: true,
-          isDemoSeed: true
-        });
-        const xeHungVuong = createDefaultShipment("Kien-01", 40, "HV", {
-          project: "Công trình Hùng Vương",
-          shipmentNote: "",
-          vehicle: "Xe Hùng Vương",
-          date: today,
-          useSamples: true,
-          isDemoSeed: true
-        });
-        const xeKhongCongTrinh = createDefaultShipment("Kien-01", 8, "XL", {
-          project: "",
-          shipmentNote: "Xuất vật tư lẻ kho dự phòng",
-          vehicle: "Xe tải nhỏ",
-          date: today,
-          useSamples: false,
-          isDemoSeed: true
-        });
-        const sumS2 = await window.StorageDB.saveShipment(xeS2);
-        const sumHV = await window.StorageDB.saveShipment(xeHungVuong);
-        const sumXL = await window.StorageDB.saveShipment(xeKhongCongTrinh);
-        state.summaries = [sumS2, sumHV, sumXL];
-        await loadAndSwitchShipment(xeS2.id);
+        state.summaries = [];
+        state.currentShipment = null;
+        state.selectedId = null;
+        renderAll();
       }
     } catch (err) {
       console.error(err);

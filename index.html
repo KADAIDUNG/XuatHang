@@ -465,8 +465,8 @@
             </select>
           </div>
           <div class="field col-12" id="initialCountWrap">
-            <label for="shipInitialCount">Số lượng vật tư của kiện này (VD: 30, 40, 50... hoặc nhập 0 để vừa bốc hàng vừa thêm)</label>
-            <input id="shipInitialCount" type="number" min="0" max="2000" value="30" class="input" />
+            <label for="shipInitialCount">Số lượng vật tư tạo sẵn (Để 0 nếu vừa bốc hàng vừa thêm hoặc nạp từ Excel, hoặc nhập số lượng thực tế)</label>
+            <input id="shipInitialCount" type="number" min="0" max="2000" value="0" class="input" />
           </div>
           <input id="shipBatchInput" type="hidden" />
         </div>
@@ -585,6 +585,7 @@
             <button id="btnImportMultiExcelFromMgr" class="btn btn-warning btn-sm">📂 Nhập Excel/JSON</button>
             <button id="btnSyncAllCratesDrive" class="btn btn-drive btn-sm">☁️ Đẩy Các Kiện Lên Drive</button>
             <button id="btnExportAllCratesZip" class="btn btn-dark btn-sm">🗜️ ZIP Tất Cả</button>
+            <button id="btnClearAllData" class="btn btn-danger-outline btn-sm" title="Xóa sạch toàn bộ dữ liệu thử nghiệm trên máy này để làm mới từ đầu">🧹 Xóa Sạch Data</button>
           </div>
         </div>
 
