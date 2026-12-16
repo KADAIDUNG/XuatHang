@@ -41,7 +41,8 @@
     lastScannedShipment: null,
     lastScannedRawText: "",
     camFullscreen: false,
-    _pushedFsHistory: false
+    _pushedFsHistory: false,
+    _pendingNewItemForCam: false
   };
 
   const $ = (id) => document.getElementById(id);
@@ -96,15 +97,36 @@
   function showToast(msg, type = "info") {
     const wrap = $("toastContainer");
     if (!wrap) return;
+
+    // Deduplicate identical active toast messages so repeated taps never flood the screen!
+    const existing = Array.from(wrap.children).find((node) => node.dataset && node.dataset.rawMsg === msg);
+    if (existing) {
+      existing.className = `toast ${type}`;
+      existing.style.opacity = "1";
+      if (existing._hideTimer) clearTimeout(existing._hideTimer);
+      existing._hideTimer = setTimeout(() => {
+        existing.style.opacity = "0";
+        existing.style.transition = "opacity 0.25s";
+        setTimeout(() => existing.remove(), 260);
+      }, 3100);
+      return;
+    }
+
+    // Cap visible toasts at 2 maximum
+    while (wrap.children.length >= 2) {
+      wrap.firstElementChild.remove();
+    }
+
     const el = document.createElement("div");
     el.className = `toast ${type}`;
+    el.dataset.rawMsg = msg;
     el.textContent = msg;
     wrap.appendChild(el);
-    setTimeout(() => {
+    el._hideTimer = setTimeout(() => {
       el.style.opacity = "0";
       el.style.transition = "opacity 0.25s";
       setTimeout(() => el.remove(), 260);
-    }, 3300);
+    }, 3100);
   }
 
   const VIETNAMESE_WEEKDAYS = [
@@ -1167,19 +1189,43 @@
 
   async function startCamera(deviceId = "", switchingLens = false) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      showToast("Trình duyệt không hỗ trợ Camera Web. Hãy dùng nút '📱 Cam Gốc ĐT' hoặc 'Chọn Ảnh'.", "error");
-      return;
+      if ($("modalCamPermission")) $("modalCamPermission").classList.add("open");
+      else showToast("Trình duyệt không hỗ trợ Camera Web — Hãy bấm '📱 Cam Gốc' để chụp.", "error");
+      return false;
     }
     const keepFullscreen = switchingLens && state.camFullscreen;
     stopCamera({ switchingLens: keepFullscreen });
     try {
-      const constraints = {
-        video: deviceId
-          ? { deviceId: { exact: deviceId }, width: { ideal: 1600 }, height: { ideal: 1080 } }
-          : { facingMode: state.facingMode, width: { ideal: 1600 }, height: { ideal: 1080 } },
-        audio: false
-      };
-      const stream = await navigator.mediaDevices.getUserMedia(constraints);
+      const attempts = [];
+      if (deviceId) {
+        attempts.push({ video: { deviceId: { exact: deviceId }, width: { ideal: 1600 }, height: { ideal: 1080 } }, audio: false });
+      }
+      attempts.push({ video: { facingMode: state.facingMode, width: { ideal: 1600 }, height: { ideal: 1080 } }, audio: false });
+      attempts.push({ video: { facingMode: state.facingMode }, audio: false });
+      attempts.push({ video: true, audio: false });
+
+      let stream = null;
+      let lastErr = null;
+      for (let i = 0; i < attempts.length; i++) {
+        try {
+          stream = await navigator.mediaDevices.getUserMedia(attempts[i]);
+          if (stream) break;
+        } catch (e) {
+          lastErr = e;
+          const errName = String((e && e.name) || "");
+          const errMsg = String((e && e.message) || "");
+          // If permission is explicitly denied, don't loop remaining attempts (avoids multiple prompts)
+          if (errName === "NotAllowedError" || errName === "PermissionDeniedError" || /permission|denied|not allowed/i.test(errMsg)) {
+            break;
+          }
+        }
+      }
+
+      if (!stream) {
+        throw lastErr || new Error("Không kết nối được ống kính Camera");
+      }
+
+      if ($("modalCamPermission")) $("modalCamPermission").classList.remove("open");
       state.mediaStream = stream;
       state.torchOn = false;
       const video = $("cameraVideo");
@@ -1202,9 +1248,20 @@
         }
       }
       await listCameras();
+      return true;
     } catch (err) {
       setCameraFullscreen(false);
-      showToast("Không thể mở Camera: " + (err.message || "Hãy dùng nút 📱 Cam Gốc ĐT bên dưới"), "error");
+      const eName = String((err && err.name) || "");
+      const eMsg = String((err && err.message) || "");
+      const isPerm = eName === "NotAllowedError" || eName === "PermissionDeniedError" || /permission|denied|not allowed/i.test(eMsg);
+      if (isPerm && $("modalCamPermission")) {
+        $("modalCamPermission").classList.add("open");
+      } else if (eName === "NotFoundError" || /not found|device/i.test(eMsg)) {
+        showToast("Thiết bị không có Webcam trực tiếp — Hãy dùng nút '📱 Cam Gốc' hoặc '🖼️ Chọn Nhiều Ảnh'.", "error");
+      } else {
+        showToast("Không mở được Cam trực tiếp — Hãy dùng nút '📱 Cam Gốc' bên dưới.", "error");
+      }
+      return false;
     }
   }
 
@@ -1826,13 +1883,16 @@
     }
 
     if (!state.mediaStream) {
-      await startCamera(state.selectedDeviceId);
-      if (!state.mediaStream) {
-        if (createNewItemFirst) quickAddOneItem(true);
-        $("fileNativeCamera").click();
+      state._pendingNewItemForCam = Boolean(createNewItemFirst);
+      const opened = await startCamera(state.selectedDeviceId);
+      if (!opened) {
         return;
       }
-      showToast("Camera đã bật! Nhấn Chụp lần nữa (hoặc chạm vào khung video) để lưu ảnh.", "info");
+      state._pendingNewItemForCam = false;
+      if (createNewItemFirst) {
+        quickAddOneItem(true);
+      }
+      showToast("📸 Đã mở Camera toàn màn hình! Chạm nút chụp để lưu ảnh.", "info");
       return;
     }
 
@@ -4601,10 +4661,49 @@
     });
 
     $("fileNativeCamera").addEventListener("change", async (e) => {
+      if ($("modalCamPermission")) $("modalCamPermission").classList.remove("open");
       const picked = extractValidImageFiles(e.target.files);
       e.target.value = "";
-      if (picked.length) await handleUploadedFiles(picked);
+      if (picked.length) {
+        if (state._pendingNewItemForCam) {
+          state._pendingNewItemForCam = false;
+          quickAddOneItem(true);
+        }
+        await handleUploadedFiles(picked);
+      }
     });
+
+    if ($("btnRetryWebCam")) {
+      $("btnRetryWebCam").addEventListener("click", async () => {
+        $("modalCamPermission").classList.remove("open");
+        await startCamera(state.selectedDeviceId);
+      });
+    }
+
+    if ($("inpFallbackScanImg")) {
+      $("inpFallbackScanImg").addEventListener("change", async (e) => {
+        if ($("modalCamPermission")) $("modalCamPermission").classList.remove("open");
+        const f = e.target.files && e.target.files[0];
+        e.target.value = "";
+        if (!f) return;
+        try {
+          const img = await loadFileAsImage(f);
+          let raw = "";
+          if (typeof window.BarcodeDetector !== "undefined") {
+            const det = new window.BarcodeDetector();
+            const codes = await det.detect(img);
+            raw = pickBestDetectedBarcode(codes);
+          }
+          if (raw) {
+            await jumpToItemByScannedCode(raw);
+          } else {
+            showToast("Không đọc được mã vạch trong ảnh — Hãy chụp rõ nét và gần mã QR/Barcode hơn.", "error");
+          }
+        } catch (err) {
+          showToast("Lỗi đọc ảnh mã vạch: " + err.message, "error");
+        }
+      });
+    }
 
     $("filePhotoUpload").addEventListener("change", async (e) => {
       const picked = extractValidImageFiles(e.target.files);
@@ -5180,6 +5279,7 @@
           $("modalMoveItem").classList.remove("open");
           $("modalMovePhotos").classList.remove("open");
           $("modalScannedVehicle").classList.remove("open");
+          if ($("modalCamPermission")) $("modalCamPermission").classList.remove("open");
           if ($("modalBatchPhotos").classList.contains("open")) closeBatchPhotosModal();
           $("modalGlobalSearch").classList.remove("open");
           return;

@@ -898,6 +898,43 @@
     </div>
   </div>
 
+  <!-- ======================= MODAL: CAMERA PERMISSION RECOVERY & NATIVE FULLSCREEN FALLBACK ======================= -->
+  <div id="modalCamPermission" class="modal-backdrop">
+    <div class="modal-box" style="max-width:480px">
+      <div class="modal-header" style="background:#0f172a;color:#fff">
+        <span>📷 Trình Duyệt Đang Chặn Quyền Camera</span>
+        <button class="btn btn-outline btn-sm" data-close-modal="modalCamPermission">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex;flex-direction:column;gap:12px;font-size:13px;line-height:1.5">
+        <div style="background:#eff6ff;border:1.5px solid #93c5fd;border-radius:9px;padding:12px">
+          <div style="font-weight:800;color:#1e3a8a;margin-bottom:6px">⚡ Cách 1 (Chụp ngay lập tức — Không cần cấp quyền Web):</div>
+          <div style="color:#1e40af;font-size:12.5px;margin-bottom:10px">Mở thẳng <strong>Camera gốc toàn màn hình</strong> của điện thoại (nét cao, có Flash &amp; Zoom) — chụp xong ứng dụng vẫn <strong>tự đóng dấu Timemark &amp; lưu lên Drive + Sheet 100%</strong>:</div>
+          <div style="display:flex;flex-direction:column;gap:8px">
+            <label for="fileNativeCamera" id="lblFallbackNativeCam" class="btn btn-primary full" style="min-height:46px;font-size:14px;cursor:pointer;margin:0">
+              📱 Mở Camera Gốc Toàn Màn Hình Ngay
+            </label>
+            <label class="btn btn-outline full" style="min-height:40px;font-size:13px;cursor:pointer;margin:0;position:relative">
+              🔍 Quét Mã Vạch Xe Bằng Camera Gốc
+              <input id="inpFallbackScanImg" type="file" accept="image/*" capture="environment" class="sr-file-input" />
+            </label>
+          </div>
+        </div>
+
+        <div style="background:#fffbeb;border:1px solid #fcd34d;border-radius:9px;padding:12px;color:#78350f">
+          <div style="font-weight:800;color:#92400e;margin-bottom:6px">🔓 Cách 2: Mở khóa quyền Cam Trực Tiếp (Chỉ làm 1 lần):</div>
+          <ol style="margin:0;padding-left:18px;font-size:12.5px">
+            <li style="margin-bottom:4px">Nhìn thanh địa chỉ trình duyệt, chạm vào biểu tượng <strong>Ổ khóa 🔒</strong> ngay cạnh <code>kadaidung.github.io</code> ➔ Bật công tắc <strong>Máy ảnh (Camera) = Cho phép</strong>.</li>
+            <li><em>(Nếu dùng Samsung Internet vẫn bị chặn: Vào <strong>Cài đặt điện thoại ➔ Ứng dụng ➔ Samsung Internet ➔ Quyền ➔ Máy ảnh ➔ Cho phép</strong>).</em></li>
+          </ol>
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-outline" data-close-modal="modalCamPermission">Đóng</button>
+        <button type="button" id="btnRetryWebCam" class="btn btn-success">🔄 Đã bật quyền ➔ Mở Cam Trực Tiếp</button>
+      </div>
+    </div>
+  </div>
+
   <!-- ======================= MODAL: GLOBAL DATA RETRIEVAL & AUDIT CENTER ======================= -->
   <div id="modalGlobalSearch" class="modal-backdrop">
     <div class="modal-box" style="max-width:1120px;max-height:92vh">
