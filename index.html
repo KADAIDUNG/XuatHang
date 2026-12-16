@@ -30,10 +30,14 @@
       <button id="btnNextCrate" class="btn btn-dark btn-sm hide-on-mob" title="Xe / Kiện tiếp theo">▶</button>
       <button id="btnNewShipment" class="btn btn-primary btn-sm" title="Thêm Chuyến xe / Kiện hàng mới">+ Xe</button>
       <button id="btnEditShipment" class="btn btn-dark btn-sm hide-on-mob" title="Sửa Ngày, Công trình, Xe & Kiện hiện tại">⚙️</button>
-      <!-- Mobile-only Quick Menu Trigger -->
-      <button id="btnMobileMenu" class="btn btn-dark btn-sm show-on-mob-only" title="Mở menu công cụ">☰ Công cụ</button>
+      <!-- Mobile-only Instant Cloud Sync Badge & Compact Menu Trigger -->
+      <button id="btnMobQuickSync" type="button" class="btn btn-dark btn-sm show-on-mob-only mob-sync-btn" title="Trạng thái & Đồng bộ nhanh Google Drive + Sheet">
+        <span id="mobQuickSyncIcon">☁️✓</span>
+      </button>
+      <button id="btnMobileMenu" class="btn btn-dark btn-sm show-on-mob-only" title="Mở bảng công cụ">☰</button>
     </div>
 
+    <div id="mobDrawerBackdrop" class="mob-drawer-backdrop"></div>
     <div id="headerActionsDrawer" class="header-actions">
       <div class="mob-drawer-header show-on-mob-only">
         <strong>🛠️ Công Cụ Xuất Hàng & Đồng Bộ</strong>
@@ -174,20 +178,23 @@
         <button id="btnUnlockFromBanner" class="btn btn-outline btn-sm">🔓 Mở khóa để sửa</button>
       </div>
 
+      <!-- MOBILE-ONLY HORIZONTAL QUICK-SWITCH ITEM PILLS (1-Thumb jump across items + Add Item!) -->
+      <div id="mobileItemStrip" class="mobile-item-strip show-on-mob-only"></div>
+
       <div class="active-nav-bar">
         <div class="active-item-headline">
           <button id="btnPrevItem" class="btn btn-outline btn-sm" title="Vật tư trước (Alt + ←)">◀</button>
           <span id="activeFolderBadge" class="folder-badge-lg">#0001</span>
+          <strong id="activeItemTitle" class="active-item-title-text">Vật tư 0001</strong>
           <button id="btnNextItem" class="btn btn-outline btn-sm" title="Vật tư tiếp theo (Alt + →)">▶</button>
-          <button id="btnNextUnphotographed" class="btn btn-warning btn-sm" title="Nhảy thẳng tới vật tư tiếp theo chưa chụp ảnh (Phím tắt: F3)">⏭️ Chưa chụp <span class="kbd-hint">[F3]</span></button>
-          <strong id="activeItemTitle" style="font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px">Vật tư 0001</strong>
+          <button id="btnNextUnphotographed" class="btn btn-warning btn-sm" title="Nhảy thẳng tới vật tư tiếp theo chưa chụp ảnh (Phím tắt: F3)">⏭️ <span class="hide-on-mob">Chưa chụp </span><span class="kbd-hint">[F3]</span></button>
         </div>
 
-        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+        <div class="active-nav-qc-row" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
           <div id="qcButtonsWrap" class="qc-group" title="Đánh dấu trạng thái kiểm đếm vật tư">
             <button class="qc-btn" data-qc="pending">⏳ Chờ</button>
             <button class="qc-btn" data-qc="ok">✅ Đạt</button>
-            <button class="qc-btn" data-qc="issue">⚠️ Lỗi/Thiếu</button>
+            <button class="qc-btn" data-qc="issue">⚠️ Thiếu/Lỗi</button>
           </div>
           <button id="btnToggleLockCrate" class="btn btn-dark btn-sm" title="Kiểm tra sót ảnh & khóa niêm phong kiện hàng">🔒 Chốt Kiện</button>
         </div>
@@ -276,10 +283,10 @@
           </div>
         </div>
 
-        <!-- ITEM METADATA FORM PLACED RIGHT BELOW CAMERA (ZERO SCROLL NEEDED BEFORE CAPTURE!) -->
+        <!-- ITEM METADATA FORM: ESSENTIAL FIELDS FIRST (NAME & QUANTITY), ADVANCED COLLAPSIBLE ON MOBILE -->
         <div id="itemFormCard" class="form-card" style="margin-bottom:12px">
-          <div class="section-subtitle" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
-            <span>📝 Kiểm đếm nhanh (Chỉnh SL trước khi chụp để Timemark & Mã vạch xe chuẩn 100%)</span>
+          <div class="section-subtitle hide-on-mob" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+            <span>📝 Kiểm đếm nhanh (Chỉnh Tên &amp; SL để Timemark &amp; Mã vạch xe chuẩn 100%)</span>
             <div style="display:flex;gap:5px;align-items:center">
               <button id="btnCopyItemProof" class="btn btn-outline btn-sm" title="Copy nhanh thông tin đối soát vật tư này để gửi Zalo/Email cho khách">📋 Copy đối soát</button>
               <button id="btnSpeakCurrentItem" class="btn btn-outline btn-sm" title="Đọc to tên & số lượng vật tư này">🔊 Đọc</button>
@@ -287,53 +294,76 @@
               <button id="btnDeleteItem" class="btn btn-danger-outline btn-sm" title="Xóa vật tư này khỏi kiện">🗑️ Xóa</button>
             </div>
           </div>
-          <div class="form-grid mob-friendly-grid">
-            <div class="field col-3 mob-col-4">
-              <label for="inpFolderId">Mã Folder <span id="folderIdWarn" style="color:#dc2626;display:none">(Trùng!)</span></label>
-              <input id="inpFolderId" type="text" class="input mono" placeholder="0001" />
-            </div>
-            <div class="field col-5 mob-col-8">
-              <label for="inpItemCode">Mã vật tư</label>
-              <input id="inpItemCode" type="text" class="input mono" placeholder="VT-0001" />
-            </div>
-            <div class="field col-4 mob-col-12">
-              <label for="inpItemSpec">Quy cách / Serial</label>
-              <input id="inpItemSpec" type="text" class="input" placeholder="M10x40 / SN..." />
-            </div>
 
-            <div class="field col-12">
-              <label for="inpItemName">Tên vật tư / Mô tả</label>
+          <!-- PRIMARY ESSENTIAL FIELDS (Always visible cleanly on 1 compact block!) -->
+          <div class="form-grid mob-essential-grid">
+            <div class="field col-7 mob-col-12">
+              <div style="display:flex;justify-content:space-between;align-items:center">
+                <label for="inpItemName">Tên vật tư / Mô tả</label>
+                <button type="button" id="btnMobQuickDeleteItem" class="show-on-mob-only mob-inline-del-btn" title="Xóa vật tư này">🗑️ Xóa món</button>
+              </div>
               <input id="inpItemName" type="text" class="input" placeholder="Nhập tên vật tư..." />
             </div>
 
-            <div class="field col-3 mob-col-6">
-              <label for="inpItemQty">SL Yêu cầu</label>
-              <input id="inpItemQty" type="number" inputmode="decimal" step="any" min="0" class="input" />
-            </div>
-            <div class="field col-6 mob-col-12 mob-order-first-qty">
-              <label for="inpItemActualQty">SL Thực xuất (Chạm nhanh)</label>
+            <div class="field col-3 mob-col-8">
+              <label for="inpItemActualQty">Số lượng thực xuất</label>
               <div class="qty-stepper-row">
-                <button type="button" id="btnQtyMinus" class="btn btn-outline qty-step-btn">−1</button>
+                <button type="button" id="btnQtyMinus" class="btn btn-outline qty-step-btn">−</button>
                 <input id="inpItemActualQty" type="number" inputmode="decimal" step="any" min="0" class="input qty-step-input" />
-                <button type="button" id="btnQtyPlus" class="btn btn-outline qty-step-btn">+1</button>
-                <button type="button" id="btnQtyMatch" class="btn btn-outline qty-match-btn" title="Đặt SL Thực xuất bằng đúng SL Yêu cầu">= Đủ</button>
+                <button type="button" id="btnQtyPlus" class="btn btn-outline qty-step-btn">+</button>
+                <button type="button" id="btnQtyMatch" class="btn btn-outline qty-match-btn hide-on-mob" title="Đặt SL Thực xuất bằng đúng SL Yêu cầu">= Đủ</button>
               </div>
             </div>
-            <div class="field col-3 mob-col-6">
+
+            <div class="field col-2 mob-col-4">
               <label for="inpItemUnit">ĐVT</label>
               <input id="inpItemUnit" type="text" class="input" placeholder="cái / bộ" />
             </div>
+          </div>
 
-            <div class="field col-12">
-              <label for="inpItemNote">Ghi chú xuất hàng (Chạm thẻ bên dưới để điền nhanh)</label>
-              <input id="inpItemNote" type="text" class="input" placeholder="Ghi chú ngoại quan, phụ kiện..." />
-              <div id="quickNoteChips" class="note-chips">
-                <button type="button" class="note-chip" data-note="Nguyên hộp">+ Nguyên hộp</button>
-                <button type="button" class="note-chip" data-note="Đủ phụ kiện">+ Đủ phụ kiện</button>
-                <button type="button" class="note-chip" data-note="Đã bọc chống sốc">+ Bọc chống sốc</button>
-                <button type="button" class="note-chip" data-note="Đã kiểm số Serial">+ Đã kiểm Serial</button>
-                <button type="button" class="note-chip" data-note="Thiếu hàng - giao bù sau">+ Giao bù sau</button>
+          <!-- MOBILE ACCORDION TRIGGER FOR SECONDARY DETAILS -->
+          <button type="button" id="btnToggleAdvFieldsMob" class="mob-adv-toggle show-on-mob-only">
+            <span>⚙️ Mở rộng: Mã VT, Quy cách/Serial, Ghi chú...</span>
+            <span id="mobAdvToggleArrow">▾</span>
+          </button>
+
+          <!-- SECONDARY / DETAILED FIELDS (Always visible on Desktop, neatly collapsed by default on Mobile!) -->
+          <div id="advItemFieldsWrap" class="adv-item-fields-wrap">
+            <div class="form-grid mob-friendly-grid" style="margin-top:8px">
+              <div class="field col-3 mob-col-4">
+                <label for="inpFolderId">Mã Folder <span id="folderIdWarn" style="color:#dc2626;display:none">(Trùng!)</span></label>
+                <input id="inpFolderId" type="text" class="input mono" placeholder="0001" />
               </div>
+              <div class="field col-4 mob-col-8">
+                <label for="inpItemCode">Mã vật tư</label>
+                <input id="inpItemCode" type="text" class="input mono" placeholder="VT-0001" />
+              </div>
+              <div class="field col-3 mob-col-7">
+                <label for="inpItemSpec">Quy cách / Serial</label>
+                <input id="inpItemSpec" type="text" class="input" placeholder="M10x40 / SN..." />
+              </div>
+              <div class="field col-2 mob-col-5">
+                <label for="inpItemQty">SL Yêu cầu</label>
+                <input id="inpItemQty" type="number" inputmode="decimal" step="any" min="0" class="input" />
+              </div>
+
+              <div class="field col-12">
+                <label for="inpItemNote">Ghi chú xuất hàng (Chạm thẻ để điền nhanh)</label>
+                <input id="inpItemNote" type="text" class="input" placeholder="Ghi chú ngoại quan, phụ kiện..." />
+                <div id="quickNoteChips" class="note-chips">
+                  <button type="button" class="note-chip" data-note="Nguyên hộp">+ Nguyên hộp</button>
+                  <button type="button" class="note-chip" data-note="Đủ phụ kiện">+ Đủ phụ kiện</button>
+                  <button type="button" class="note-chip" data-note="Đã bọc chống sốc">+ Bọc chống sốc</button>
+                  <button type="button" class="note-chip" data-note="Đã kiểm số Serial">+ Đã kiểm Serial</button>
+                  <button type="button" class="note-chip" data-note="Thiếu hàng - giao bù sau">+ Giao bù sau</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="show-on-mob-only mob-extra-item-actions">
+              <button type="button" id="btnMobCopyProofAlias" class="btn btn-outline btn-sm">📋 Copy Zalo</button>
+              <button type="button" id="btnMobSpeakAlias" class="btn btn-outline btn-sm">🔊 Đọc tên</button>
+              <button type="button" id="btnMobMoveCrateAlias" class="btn btn-outline btn-sm">📦➡️ Chuyển kiện</button>
             </div>
           </div>
         </div>

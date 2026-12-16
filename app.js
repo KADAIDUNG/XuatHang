@@ -355,6 +355,8 @@
     const pill = $("btnDriveSettings");
     const txt = $("driveStatusText");
     const unconfBanner = $("unconfiguredDriveBanner");
+    const mobBtn = $("btnMobQuickSync");
+    const mobIco = $("mobQuickSyncIcon");
     if (!pill || !txt || !window.GDriveSync) return;
 
     const configured = window.GDriveSync.isConfigured();
@@ -363,9 +365,22 @@
     }
 
     pill.classList.remove("connected", "uploading", "error");
+    if (mobBtn) mobBtn.classList.remove("uploading", "error");
+
     if (customStatus) {
       if (customStatus.state) pill.classList.add(customStatus.state);
       txt.textContent = `☁️ ${customStatus.text}`;
+      if (mobBtn && mobIco) {
+        if (customStatus.state === "uploading") {
+          mobBtn.classList.add("uploading");
+          mobIco.textContent = "☁️⏳";
+        } else if (customStatus.state === "error") {
+          mobBtn.classList.add("error");
+          mobIco.textContent = "☁️!";
+        } else {
+          mobIco.textContent = "☁️✓";
+        }
+      }
       updateOpenDriveLink();
       return;
     }
@@ -374,8 +389,11 @@
     if (configured) {
       pill.classList.add("connected");
       txt.textContent = `☁️ Drive+Sheet${cfg.autoUpload ? " (Auto)" : ""}`;
+      if (mobIco) mobIco.textContent = "☁️✓";
     } else {
       txt.textContent = "☁️ Drive+Sheet";
+      if (mobBtn) mobBtn.classList.add("error");
+      if (mobIco) mobIco.textContent = "☁️!";
     }
     updateOpenDriveLink();
   }
@@ -784,9 +802,19 @@
     $("btnQtyPlus").disabled = locked;
     $("btnQtyMatch").disabled = locked;
     $("btnDeleteItem").disabled = locked;
+    if ($("btnMobQuickDeleteItem")) $("btnMobQuickDeleteItem").disabled = locked;
     $("btnMoveItemCrate").disabled = locked;
+    if ($("btnMobMoveCrateAlias")) $("btnMobMoveCrateAlias").disabled = locked;
     $("btnCapturePhoto").disabled = locked;
     $("btnAddAndCapture").disabled = locked;
+
+    // Show summary hint on Mobile Advanced Toggle if item has custom note/spec
+    const advToggle = $("btnToggleAdvFieldsMob");
+    if (advToggle) {
+      const hasExtra = Boolean((item.spec && item.spec.trim()) || (item.note && item.note.trim()));
+      const isOpen = $("advItemFieldsWrap") && $("advItemFieldsWrap").classList.contains("mob-adv-open");
+      advToggle.innerHTML = `<span>⚙️ ${isOpen ? "Thu gọn chi tiết phụ" : "Mở rộng: Mã VT, Quy cách, Ghi chú"}${hasExtra ? " <strong style='color:#0284c7'>(Đã nhập)</strong>" : ""}</span><span id="mobAdvToggleArrow">${isOpen ? "▴" : "▾"}</span>`;
+    }
 
     renderBarcodePanel(item);
   }
@@ -943,12 +971,67 @@
     $("chkShowInfoText").checked = d.showInfoText !== false;
   }
 
+  function renderMobileItemStrip() {
+    const strip = $("mobileItemStrip");
+    if (!strip) return;
+    const ship = state.currentShipment;
+    if (!ship) {
+      strip.innerHTML = `<button type="button" class="mob-item-pill add-pill" data-mob-create-ship="1">➕ Tạo Chuyến Xe Đầu Tiên</button>`;
+      return;
+    }
+
+    const ovCnt = (ship.overviewPhotos || []).length;
+    const ovActive = state.selectedId === OVERVIEW_ID;
+    let html = `
+      <button type="button" class="mob-item-pill ${ovActive ? "active" : (ovCnt > 0 ? "has-photo" : "")}" data-mob-pill-id="${OVERVIEW_ID}">
+        📦 Xe (${ovCnt})
+      </button>
+    `;
+
+    const items = ship.items || [];
+    items.forEach((it) => {
+      const pCnt = (it.photos && it.photos.length) || 0;
+      const isAct = state.selectedId === it.id;
+      const shortName = String(it.name || "").replace(/^Vật tư\s+/i, "").slice(0, 14);
+      const cls = isAct ? "active" : (it.status === "issue" ? "is-issue" : (pCnt > 0 ? "has-photo" : ""));
+      html += `
+        <button type="button" class="mob-item-pill ${cls}" data-mob-pill-id="${it.id}">
+          #${escapeHtml(it.folderId)}${shortName && shortName !== it.folderId ? " • " + escapeHtml(shortName) : ""} (${pCnt}📷)
+        </button>
+      `;
+    });
+
+    if (!ship.isLocked) {
+      html += `<button type="button" class="mob-item-pill add-pill" data-mob-pill-add="1">➕ Thêm VT</button>`;
+    }
+
+    strip.innerHTML = html;
+    requestAnimationFrame(() => {
+      const actEl = strip.querySelector(".mob-item-pill.active");
+      if (actEl && actEl.scrollIntoView) {
+        actEl.scrollIntoView({ inline: "center", block: "nearest", behavior: "smooth" });
+      }
+    });
+  }
+
+  function updateShutterButtonLabel() {
+    const btn = $("btnCapturePhoto");
+    if (!btn) return;
+    if (state.mediaStream) {
+      btn.innerHTML = `📸 BẤM CHỤP NGAY <span class="kbd-hint">[Space]</span>`;
+    } else {
+      btn.innerHTML = `📷 BẬT CAM CHỤP TRỰC TIẾP <span class="kbd-hint">[Space]</span>`;
+    }
+  }
+
   function renderAll() {
     renderShipmentSelector();
     renderStats();
     renderFolderTree();
+    renderMobileItemStrip();
     renderActiveWorkspace();
     updateLiveTimemarkDetails();
+    updateShutterButtonLabel();
   }
 
   // ======================= CAMERA, TORCH, SCANNER & CAPTURE =======================
@@ -995,6 +1078,7 @@
       $("cameraPlaceholder").style.display = "none";
       $("btnToggleCamera").textContent = "⏹️ Tắt Cam";
       $("btnToggleCamera").classList.replace("btn-primary", "btn-danger-outline");
+      updateShutterButtonLabel();
 
       const track = stream.getVideoTracks()[0];
       if (track) {
@@ -1021,10 +1105,11 @@
     if (video) video.srcObject = null;
     $("cameraViewport").classList.remove("streaming");
     $("cameraPlaceholder").style.display = "block";
-    $("btnToggleCamera").textContent = "📷 Bật Camera";
+    $("btnToggleCamera").textContent = "📷 Bật Cam";
     $("btnToggleCamera").classList.remove("btn-danger-outline");
     $("btnToggleCamera").classList.add("btn-primary");
     $("btnToggleTorch").style.display = "none";
+    updateShutterButtonLabel();
   }
 
   async function toggleTorch() {
@@ -3269,17 +3354,77 @@
       );
     });
 
-    // Mobile Tabs, Tools Drawer & Touch Swipe Gestures
+    // Mobile Tabs, Tools Bottom-Sheet, Quick Item Strip & Touch Swipe Gestures
     function closeMobileDrawer() {
       $("headerActionsDrawer").classList.remove("mob-open");
+      if ($("mobDrawerBackdrop")) $("mobDrawerBackdrop").classList.remove("mob-open");
     }
 
     $("btnMobileMenu").addEventListener("click", (e) => {
       e.stopPropagation();
-      $("headerActionsDrawer").classList.toggle("mob-open");
+      const willOpen = !$("headerActionsDrawer").classList.contains("mob-open");
+      $("headerActionsDrawer").classList.toggle("mob-open", willOpen);
+      if ($("mobDrawerBackdrop")) $("mobDrawerBackdrop").classList.toggle("mob-open", willOpen);
     });
 
+    if ($("mobDrawerBackdrop")) {
+      $("mobDrawerBackdrop").addEventListener("click", closeMobileDrawer);
+    }
+
     $("btnCloseMobileMenu").addEventListener("click", closeMobileDrawer);
+
+    if ($("btnMobQuickSync")) {
+      $("btnMobQuickSync").addEventListener("click", () => {
+        $("btnSyncDriveNow").click();
+      });
+    }
+
+    if ($("mobileItemStrip")) {
+      $("mobileItemStrip").addEventListener("click", (e) => {
+        if (e.target.closest("[data-mob-create-ship]")) {
+          $("btnNewShipment").click();
+          return;
+        }
+        if (e.target.closest("[data-mob-pill-add]")) {
+          quickAddOneItem(false);
+          return;
+        }
+        const pill = e.target.closest("[data-mob-pill-id]");
+        if (pill) {
+          const sid = pill.getAttribute("data-mob-pill-id");
+          state.selectedId = sid;
+          state.explicitOverviewClick = (sid === OVERVIEW_ID);
+          if (sid !== OVERVIEW_ID) state.expandedIds.add(sid);
+          renderAll();
+          const item = getActiveItem();
+          if (item) speakItemAloud(item);
+        }
+      });
+    }
+
+    if ($("btnToggleAdvFieldsMob")) {
+      $("btnToggleAdvFieldsMob").addEventListener("click", () => {
+        const wrap = $("advItemFieldsWrap");
+        if (!wrap) return;
+        const isOpen = wrap.classList.toggle("mob-adv-open");
+        const arrow = $("mobAdvToggleArrow");
+        if (arrow) arrow.textContent = isOpen ? "▴" : "▾";
+        renderActiveWorkspace();
+      });
+    }
+
+    if ($("btnMobQuickDeleteItem")) {
+      $("btnMobQuickDeleteItem").addEventListener("click", () => $("btnDeleteItem").click());
+    }
+    if ($("btnMobCopyProofAlias")) {
+      $("btnMobCopyProofAlias").addEventListener("click", () => $("btnCopyItemProof").click());
+    }
+    if ($("btnMobSpeakAlias")) {
+      $("btnMobSpeakAlias").addEventListener("click", () => $("btnSpeakCurrentItem").click());
+    }
+    if ($("btnMobMoveCrateAlias")) {
+      $("btnMobMoveCrateAlias").addEventListener("click", () => $("btnMoveItemCrate").click());
+    }
 
     $("btnMobCrateMgrAlias").addEventListener("click", () => {
       closeMobileDrawer();
@@ -4761,6 +4906,7 @@
         treeRefreshTimer = setTimeout(() => {
           renderStats();
           renderFolderTree();
+          renderMobileItemStrip();
         }, 180);
       });
     });
