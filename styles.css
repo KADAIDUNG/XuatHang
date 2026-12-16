@@ -1988,10 +1988,23 @@ body {
   }
 }
 
+@keyframes mobSheetUp {
+  from {
+    opacity: 0;
+    transform: translateY(24px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @media (max-width: 820px) {
   body {
     overflow: hidden;
     height: 100dvh;
+    background: #f1f5f9;
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   }
 
   .hide-on-mob,
@@ -2004,18 +2017,24 @@ body {
     display: inline-flex !important;
   }
 
-  /* 1. Ultra-compact 1-row Mobile Top App Bar */
+  /* 1. Modern Sleek 1-Row Mobile Top App Bar */
   .app-header {
-    padding: 5px 6px;
-    gap: 4px;
+    padding: 7px 10px;
+    gap: 6px;
     flex-wrap: nowrap;
+    background: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.18);
+    z-index: 20;
   }
 
   .shipment-bar {
     flex: 1;
     width: 100%;
-    padding: 2px 4px;
-    gap: 4px;
+    padding: 0;
+    gap: 6px;
+    background: transparent;
+    border: none;
     justify-content: space-between;
   }
 
@@ -2024,41 +2043,69 @@ body {
     min-width: 0;
     max-width: none !important;
     font-size: 13.5px !important;
-    padding: 5px 6px;
-    min-height: 36px;
+    font-weight: 700;
+    padding: 7px 10px;
+    min-height: 40px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    color: #f8fafc;
+  }
+
+  #btnNewShipment {
+    min-height: 40px;
+    padding: 0 12px;
+    border-radius: 12px;
+    font-weight: 800;
+    font-size: 13px;
+    background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+    border: none;
+    box-shadow: 0 3px 10px rgba(14, 165, 233, 0.35);
+    flex-shrink: 0;
   }
 
   .mob-sync-btn {
-    padding: 5px 8px;
-    min-height: 36px;
+    padding: 0 10px;
+    min-height: 40px;
+    border-radius: 12px;
     font-size: 12.5px;
-    border-color: #22c55e;
+    font-weight: 700;
+    border: 1px solid rgba(34, 197, 94, 0.45);
     color: #86efac;
-    background: rgba(22, 163, 74, 0.18);
+    background: rgba(22, 163, 74, 0.2);
+    flex-shrink: 0;
   }
   .mob-sync-btn.uploading {
-    border-color: #38bdf8;
+    border-color: rgba(56, 189, 248, 0.55);
     color: #bae6fd;
     background: rgba(2, 132, 199, 0.28);
   }
   .mob-sync-btn.error {
-    border-color: #f59e0b;
+    border-color: rgba(245, 158, 11, 0.55);
     color: #fde047;
     background: rgba(245, 158, 11, 0.22);
   }
 
-  #btnNewShipment,
   #btnMobileMenu {
-    min-height: 36px;
-    padding: 5px 9px;
+    min-height: 40px;
+    min-width: 40px;
+    padding: 0;
+    border-radius: 12px;
+    font-size: 16px;
+    background: rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    justify-content: center;
+    flex-shrink: 0;
   }
 
-  /* Thumb-Zone Bottom-Sheet Mobile Tools Menu + Backdrop */
+  /* Native Bottom-Sheet Mobile Tools Menu + Frosted Backdrop */
   .mob-drawer-backdrop.mob-open {
     display: block;
     position: fixed;
     inset: 0;
-    background: rgba(2, 6, 23, 0.58);
+    background: rgba(2, 6, 23, 0.55);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
     z-index: 1590;
   }
 
@@ -2070,14 +2117,15 @@ body {
     right: 0;
     top: auto;
     background: #0f172a;
-    border-top: 1.5px solid #475569;
-    border-radius: 16px 16px 0 0;
-    padding: 12px 12px calc(14px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 22px 22px 0 0;
+    padding: 10px 14px calc(18px + env(safe-area-inset-bottom, 0px));
     z-index: 1600;
-    box-shadow: 0 -12px 36px rgba(2, 6, 23, 0.7);
-    max-height: 82dvh;
+    box-shadow: 0 -16px 40px rgba(2, 6, 23, 0.65);
+    max-height: 84dvh;
     overflow-y: auto;
-    gap: 8px;
+    gap: 9px;
+    animation: mobSheetUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   }
 
   #headerActionsDrawer.mob-open {
@@ -2086,15 +2134,25 @@ body {
     align-items: stretch;
   }
 
+  .mob-sheet-grabber {
+    display: block !important;
+    grid-column: 1 / -1;
+    width: 42px;
+    height: 4px;
+    border-radius: 99px;
+    background: rgba(148, 163, 184, 0.45);
+    margin: 0 auto 2px;
+  }
+
   .mob-drawer-header {
     grid-column: 1 / -1;
     display: flex !important;
     justify-content: space-between;
     align-items: center;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #334155;
+    padding-bottom: 10px;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.2);
     color: #f8fafc;
-    font-size: 14px;
+    font-size: 14.5px;
   }
 
   #headerActionsDrawer .operator-box,
@@ -2107,10 +2165,11 @@ body {
   #headerActionsDrawer .sync-pill,
   #headerActionsDrawer .operator-box {
     width: 100%;
-    min-height: 42px;
+    min-height: 44px;
     justify-content: center;
-    font-size: 12.5px;
-    padding: 6px 8px;
+    font-size: 13px;
+    border-radius: 12px;
+    padding: 8px 10px;
   }
 
   #headerActionsDrawer .operator-box input {
@@ -2122,17 +2181,18 @@ body {
   #headerActionsDrawer .dropdown-menu {
     position: static;
     width: 100%;
-    margin-top: 6px;
+    margin-top: 8px;
+    border-radius: 14px;
   }
 
-  /* 2. Horizontal 1-Thumb Item Quick-Switch Pill Strip */
+  /* 2. Floating White Quick-Switch Item Pill Carousel */
   .mobile-item-strip {
     display: flex !important;
     align-items: center;
-    gap: 6px;
-    padding: 6px 8px;
-    background: #f1f5f9;
-    border-bottom: 1px solid #cbd5e1;
+    gap: 7px;
+    padding: 8px 10px;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
     overflow-x: auto;
     -webkit-overflow-scrolling: touch;
     scrollbar-width: none;
@@ -2145,50 +2205,58 @@ body {
   .mob-item-pill {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    padding: 5px 10px;
-    border-radius: 99px;
-    border: 1.5px solid #cbd5e1;
-    background: #ffffff;
+    gap: 5px;
+    min-height: 34px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
     color: #334155;
-    font-size: 12px;
+    font-size: 12.5px;
     font-weight: 700;
     white-space: nowrap;
     cursor: pointer;
     flex-shrink: 0;
+    transition: transform 0.12s ease, box-shadow 0.15s ease;
+  }
+  .mob-item-pill:active {
+    transform: scale(0.95);
   }
   .mob-item-pill.has-photo {
     border-color: #86efac;
     background: #f0fdf4;
-    color: #166534;
+    color: #15803d;
   }
   .mob-item-pill.is-issue {
     border-color: #fca5a5;
     background: #fef2f2;
-    color: #991b1b;
+    color: #b91c1c;
   }
   .mob-item-pill.active {
-    background: #0284c7 !important;
-    border-color: #0369a1 !important;
+    background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%) !important;
+    border-color: transparent !important;
     color: #ffffff !important;
-    box-shadow: 0 2px 6px rgba(2, 132, 199, 0.35);
+    box-shadow: 0 4px 12px rgba(2, 132, 199, 0.32);
   }
   .mob-item-pill.add-pill {
-    background: #fef3c7;
-    border-color: #f59e0b;
-    color: #92400e;
+    background: #fffbeb;
+    border: 1px dashed #f59e0b;
+    color: #b45309;
   }
 
-  /* 3. Thumb-Zone Bottom Navigation Bar */
+  /* 3. Frosted Thumb-Zone Bottom Navigation Bar */
   .mobile-tab-bar {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
     order: 3;
-    background: #0f172a;
-    border-top: 1px solid #334155;
+    background: rgba(15, 23, 42, 0.96);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border-top: 1px solid rgba(148, 163, 184, 0.18);
     border-bottom: none;
-    padding: 4px 6px calc(4px + env(safe-area-inset-bottom, 0px));
-    gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+    z-index: 30;
   }
 
   .mob-tab {
@@ -2196,18 +2264,31 @@ body {
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 2px;
-    padding: 5px 2px;
+    gap: 3px;
+    padding: 6px 4px;
     font-size: 11px;
-    border-radius: 8px;
+    font-weight: 700;
+    border-radius: 14px;
+    color: #94a3b8;
+    border: 1px solid transparent;
+    transition: all 0.16s ease;
+  }
+  .mob-tab:active {
+    transform: scale(0.95);
+  }
+  .mob-tab.active {
+    background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(2, 132, 199, 0.36));
+    border-color: rgba(56, 189, 248, 0.35);
+    color: #38bdf8;
+    box-shadow: 0 2px 10px rgba(14, 165, 233, 0.18);
   }
 
   .mob-tab-ico {
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1;
   }
 
-  /* 4. Full-height Main Panel Container */
+  /* 4. Soft Ambient Canvas & Ergonomic Card Ordering */
   .workspace-grid {
     order: 2;
     flex: 1;
@@ -2215,6 +2296,7 @@ body {
     min-height: 0;
     overflow: hidden;
     padding: 0;
+    background: #f1f5f9;
   }
 
   .workspace-grid > .panel {
@@ -2222,8 +2304,8 @@ body {
     height: 100%;
     min-height: 0;
     border-radius: 0;
-    border-left: none;
-    border-right: none;
+    border: none;
+    background: #f1f5f9;
   }
 
   .workspace-grid > .panel.mobile-active {
@@ -2231,11 +2313,38 @@ body {
   }
 
   .panel-body {
-    padding: 8px;
+    padding: 10px 10px 20px;
     -webkit-overflow-scrolling: touch;
   }
 
-  /* 5. Prevent iOS Safari Auto-Zoom (16px minimum font on inputs) */
+  .panel-center > .panel-body {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  /* Natural 1-Thumb Flow on Mobile: 1. Name & Qty -> 2. Hero Camera Dock -> 3. Photo Gallery */
+  #itemFormCard,
+  #overviewInfoCard {
+    order: 1;
+    margin-bottom: 0 !important;
+  }
+
+  #cameraCard {
+    order: 2;
+    margin-bottom: 0 !important;
+  }
+
+  .gallery-card-wrap {
+    order: 3;
+    background: #ffffff;
+    border-radius: 18px;
+    padding: 12px 13px;
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow: 0 4px 18px -2px rgba(15, 23, 42, 0.06);
+  }
+
+  /* 5. Modern Touch Inputs (16px prevents iOS zoom, soft filled surface + sky focus ring) */
   .input,
   .select,
   .textarea,
@@ -2243,54 +2352,132 @@ body {
   .qt-input,
   .loc-mini-box input {
     font-size: 16px !important;
-    min-height: 40px;
+    min-height: 44px;
   }
 
-  /* 6. Clean Active Item Bar WITH Visible Item Name! */
+  .form-card .input,
+  .form-card .select,
+  .form-card .textarea {
+    background: #f8fafc;
+    border: 1.5px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 8px 12px;
+    font-weight: 600;
+    color: #0f172a;
+    transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+  }
+  .form-card .input:focus,
+  .form-card .select:focus,
+  .form-card .textarea:focus {
+    background: #ffffff;
+    border-color: #0ea5e9;
+    box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.16);
+    outline: none;
+  }
+
+  /* 6. Crisp Single-Row Control Bar: [◀ #0001 ▶] on Left | Segmented QC + Lock on Right */
   .active-nav-bar {
-    padding: 5px 8px;
-    gap: 5px;
+    padding: 6px 10px;
+    gap: 6px;
+    background: #ffffff;
+    border-bottom: 1px solid #e2e8f0;
+    flex-wrap: nowrap;
+    align-items: center;
+    justify-content: space-between;
   }
 
   .active-item-headline {
-    width: 100%;
-    gap: 5px;
+    width: auto;
+    gap: 4px;
+    flex-shrink: 0;
   }
 
-  .active-item-title-text {
-    display: block !important;
-    flex: 1;
-    min-width: 0;
-    max-width: none;
-    font-size: 13px;
-    color: #0f172a;
+  /* Hide duplicate title & jump button here because #inpItemName is directly below & strip shows all items */
+  .active-item-title-text,
+  #btnNextUnphotographed {
+    display: none !important;
+  }
+
+  .folder-badge-lg {
+    border-radius: 9px;
+    padding: 4px 8px;
+    font-size: 12.5px;
+    background: #0f172a;
   }
 
   #btnPrevItem,
   #btnNextItem {
-    min-width: 34px;
+    min-width: 32px;
     min-height: 32px;
-    padding: 4px 6px;
-    font-size: 13px;
+    padding: 0;
+    border-radius: 9px;
+    font-size: 12px;
+    justify-content: center;
+    background: #f8fafc;
+    border-color: #cbd5e1;
   }
 
   .active-nav-qc-row {
-    width: 100%;
-    justify-content: space-between;
+    width: auto;
+    justify-content: flex-end;
+    flex-wrap: nowrap !important;
+    gap: 5px !important;
+  }
+
+  .qc-group {
+    background: #f1f5f9;
+    padding: 2px;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    display: inline-flex;
+    gap: 2px;
   }
 
   .qc-btn {
-    padding: 5px 9px;
-    font-size: 11.5px;
+    border: none !important;
+    border-radius: 8px !important;
+    padding: 5px 7px;
+    font-size: 11px;
+    font-weight: 700;
+    background: transparent;
   }
 
-  /* 7. Smart Camera Stage: Compact When Idle, Full-Bleed When Streaming! */
-  .camera-card {
-    margin-bottom: 8px;
+  #btnToggleLockCrate {
+    min-height: 32px;
+    padding: 4px 8px;
+    border-radius: 9px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+
+  /* 7. Modern Midnight-Glass Capture Dock (Idle) & Full-Screen Live Camera */
+  .camera-card:not(.cam-fullscreen) {
+    border-radius: 20px;
+    overflow: hidden;
+    background: linear-gradient(165deg, #0f172a 0%, #1e293b 100%);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    box-shadow: 0 10px 26px -6px rgba(15, 23, 42, 0.32);
+  }
+
+  /* Eliminate duplicate top "Bật Cam" button when idle — hero CTA below opens fullscreen cam directly! */
+  .camera-card:not(.cam-fullscreen) #btnToggleCamera.btn-primary {
+    display: none !important;
   }
 
   .camera-topbar {
-    padding: 5px 8px;
+    padding: 8px 10px;
+    background: rgba(15, 23, 42, 0.55);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.14);
+  }
+
+  #btnScanBarcodeCam,
+  #btnToggleCamOptsMob {
+    border-radius: 10px;
+    min-height: 34px;
+    padding: 4px 10px;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    font-size: 12px;
   }
 
   /* Hide technical lens dropdown on mobile — [🔄] switches front/back cleanly! */
@@ -2301,9 +2488,9 @@ body {
   #cameraTogglesBar {
     display: none;
     width: 100%;
-    padding-top: 6px;
-    margin-top: 4px;
-    border-top: 1px solid #334155;
+    padding-top: 8px;
+    margin-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.18);
     gap: 8px;
   }
 
@@ -2311,13 +2498,28 @@ body {
     display: flex;
   }
 
-  .camera-viewport {
-    height: 82px;
-    transition: height 0.18s ease;
+  .camera-card:not(.cam-fullscreen) .camera-viewport:not(.streaming) {
+    height: auto;
+    min-height: 0;
+    padding: 8px 10px 4px;
+    background: transparent;
+    display: block;
   }
 
   .camera-viewport:not(.streaming) .camera-placeholder {
     display: none !important;
+  }
+
+  .camera-card:not(.cam-fullscreen) .camera-viewport:not(.streaming) .timemark-hud {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    max-width: none;
+    padding: 8px 11px;
+    border-radius: 13px;
+    background: rgba(2, 6, 23, 0.48);
+    border: 1px solid rgba(148, 163, 184, 0.16);
   }
 
   .camera-viewport.streaming {
@@ -2329,23 +2531,25 @@ body {
     object-fit: cover;
   }
 
+  /* Full-Screen Live Camera Mobile HUD & Controls */
   .camera-card.cam-fullscreen .fs-cam-quickbar {
     flex-wrap: nowrap;
-    padding: 5px 8px;
+    padding: 6px 8px;
     gap: 6px;
   }
 
   .camera-card.cam-fullscreen .fs-name-input {
     font-size: 16px !important;
-    min-height: 34px;
-    padding: 3px 7px;
+    min-height: 36px;
+    padding: 4px 8px;
+    border-radius: 9px;
   }
 
   .camera-card.cam-fullscreen .camera-controls {
     display: flex;
     align-items: center;
     gap: 10px;
-    padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px));
+    padding: 10px 12px calc(14px + env(safe-area-inset-bottom, 0px));
   }
 
   .camera-card.cam-fullscreen .cam-action-btns {
@@ -2363,88 +2567,125 @@ body {
   .camera-card.cam-fullscreen #btnCapturePhoto {
     grid-column: 1 / 2;
     order: 1;
-    min-height: 52px;
+    min-height: 54px;
     font-size: 16px;
-    border-radius: 99px;
+    border-radius: 999px;
   }
 
   .camera-card.cam-fullscreen #btnAddAndCapture {
     grid-column: 2 / 3;
     order: 2;
-    min-height: 52px;
+    min-height: 54px;
     padding: 0 14px;
     font-size: 13px;
-    border-radius: 12px;
+    border-radius: 14px;
   }
 
   .timemark-hud {
-    left: 6px;
-    right: 6px;
-    bottom: 5px;
-    padding: 4px 8px;
-    background: linear-gradient(90deg, rgba(2, 6, 23, 0.82) 0%, rgba(15, 23, 42, 0.58) 85%, rgba(15, 23, 42, 0) 100%);
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    padding: 6px 10px;
+    background: linear-gradient(90deg, rgba(2, 6, 23, 0.84) 0%, rgba(15, 23, 42, 0.62) 85%, rgba(15, 23, 42, 0) 100%);
   }
 
   .tm-time-row {
-    margin-bottom: 2px;
+    margin-bottom: 3px;
     gap: 7px;
   }
 
   .tm-clock {
-    font-size: 17px;
+    font-size: 18px;
+    letter-spacing: 0.3px;
   }
 
   .tm-date {
-    font-size: 10px;
+    font-size: 10.5px;
   }
 
   .tm-weekday {
-    font-size: 9px;
+    font-size: 9.5px;
   }
 
   .tm-verified-badge {
-    font-size: 8px;
-    padding: 1px 5px;
+    font-size: 8.5px;
+    padding: 2px 6px;
+    border-radius: 99px;
   }
 
   .tm-line {
-    font-size: 10.5px;
+    font-size: 11px;
+    line-height: 1.35;
   }
 
   .tm-muted {
     display: none;
   }
 
-  .camera-controls {
-    padding: 7px 8px;
+  .camera-card:not(.cam-fullscreen) .camera-controls {
+    padding: 8px 10px 11px;
+    background: transparent;
+    border-top: none;
   }
 
-  .cam-action-btns {
+  .camera-card:not(.cam-fullscreen) .cam-action-btns {
     width: 100%;
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
+    gap: 7px;
   }
 
-  .cam-sub-btn {
-    min-height: 40px;
-    font-size: 12px;
-    padding: 5px 4px;
-  }
-
-  .btn-shutter {
+  /* Hero Primary Shutter CTA on Top, 3 Glass Action Tiles Below */
+  .camera-card:not(.cam-fullscreen) .btn-shutter {
+    order: -1;
     grid-column: 1 / -1;
     width: 100%;
-    min-height: 46px;
-    font-size: 15px;
+    min-height: 50px;
+    font-size: 14.5px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
     justify-content: center;
-    border-radius: 10px;
+    border-radius: 14px;
+    background: linear-gradient(135deg, #0ea5e9 0%, #0284c7 100%);
+    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.38);
+    border: 1px solid rgba(125, 211, 252, 0.45);
+  }
+  .camera-card:not(.cam-fullscreen) .btn-shutter:active {
+    transform: scale(0.98);
   }
 
-  /* 8. Streamlined 2-Row Essential Form + Collapsible Secondary Fields */
+  .camera-card:not(.cam-fullscreen) .cam-sub-btn {
+    min-height: 44px;
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 4px;
+    border-radius: 12px;
+    justify-content: center;
+    text-align: center;
+    background: rgba(30, 41, 59, 0.88);
+    border: 1px solid rgba(148, 163, 184, 0.26);
+    color: #f1f5f9;
+  }
+  .camera-card:not(.cam-fullscreen) #btnAddAndCapture {
+    background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+    border-color: rgba(253, 224, 71, 0.38);
+    color: #ffffff;
+  }
+
+  /* 8. Elevated Pure-White Form Card + Tactile Quantity Stepper */
   .form-card {
-    padding: 9px 10px;
-    margin-bottom: 8px !important;
+    background: #ffffff;
+    border-radius: 18px;
+    padding: 12px 13px;
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    box-shadow: 0 4px 18px -2px rgba(15, 23, 42, 0.06);
+  }
+
+  .form-card .field label {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #475569;
+    margin-bottom: 4px;
   }
 
   .mob-col-4 { grid-column: span 4 !important; }
@@ -2455,40 +2696,54 @@ body {
   .mob-col-12 { grid-column: span 12 !important; }
 
   .mob-inline-del-btn {
-    background: none;
-    border: none;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    border-radius: 99px;
     color: #dc2626;
-    font-size: 11.5px;
+    font-size: 11px;
     font-weight: 700;
-    padding: 0 4px;
+    padding: 2px 9px;
     cursor: pointer;
   }
 
   .qty-stepper-row {
-    gap: 4px;
+    gap: 6px;
   }
 
   .qty-step-btn {
     min-width: 44px;
-    min-height: 40px;
-    font-size: 18px;
+    min-height: 44px;
+    font-size: 20px;
+    font-weight: 800;
     padding: 0;
+    border-radius: 12px;
+    background: #f1f5f9;
+    border: 1.5px solid #cbd5e1;
+    color: #0f172a;
+    justify-content: center;
+  }
+  .qty-step-btn:active {
+    background: #e0f2fe;
+    border-color: #38bdf8;
+    color: #0284c7;
+    transform: scale(0.94);
   }
 
   .qty-step-input {
-    font-size: 17px !important;
-    min-height: 40px;
+    font-size: 18px !important;
+    min-height: 44px;
     text-align: center;
-    font-weight: 800;
+    font-weight: 800 !important;
+    border-radius: 12px !important;
   }
 
   .mob-adv-toggle {
     width: 100%;
-    margin-top: 8px;
-    padding: 7px 10px;
-    border-radius: 7px;
-    border: 1px dashed #94a3b8;
-    background: #ffffff;
+    margin-top: 10px;
+    padding: 9px 12px;
+    border-radius: 12px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
     color: #334155;
     font-size: 12px;
     font-weight: 700;
@@ -2507,66 +2762,142 @@ body {
 
   .mob-extra-item-actions {
     display: flex !important;
-    gap: 6px;
-    margin-top: 8px;
-    padding-top: 8px;
-    border-top: 1px dashed #cbd5e1;
+    gap: 7px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed #e2e8f0;
   }
   .mob-extra-item-actions .btn {
     flex: 1;
-    min-height: 36px;
+    min-height: 38px;
+    border-radius: 10px;
   }
 
   .note-chip {
-    padding: 5px 10px;
-    font-size: 11.5px;
+    padding: 6px 11px;
+    font-size: 12px;
+    border-radius: 999px;
+    background: #f8fafc;
   }
 
-  /* 9. Compact 3-Column Mobile Photo Grid (Fits right on screen!) */
-  .photo-grid {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
+  /* 9. Modern 3-Column Gallery Cards + Polished Tree & Barcode Tabs */
+  .gallery-card-wrap .section-subtitle {
     margin-bottom: 10px;
   }
 
+  .gallery-card-wrap .btn {
+    border-radius: 10px;
+    min-height: 34px;
+  }
+
+  .photo-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 2px;
+  }
+
+  .photo-card {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
+
   .photo-card img {
-    height: 78px;
+    height: 86px;
   }
 
   .photo-select-chk {
     width: 26px;
     height: 26px;
+    border-radius: 8px;
   }
 
   .photo-card-meta {
-    padding: 3px 4px;
+    padding: 4px 6px;
     font-size: 10px;
+    background: #ffffff;
   }
 
-  /* 10. Toast Positioned Above Bottom Navigation Bar (Never blocks tabs!) */
+  /* Polish Left Tree Panel & Right Barcode Panel on Mobile */
+  .panel-left .panel-header,
+  .panel-right .panel-header {
+    background: #ffffff;
+    padding: 10px 12px;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .panel-left .progress-box {
+    margin: 10px 10px 0;
+    border-radius: 16px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    box-shadow: 0 3px 12px rgba(15, 23, 42, 0.05);
+  }
+
+  .panel-left .tree-toolbar {
+    margin: 8px 10px 0;
+    border-radius: 14px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+  }
+
+  .panel-left .folder-tree-container {
+    padding: 8px 10px 18px;
+  }
+
+  .panel-left .tree-item {
+    border-radius: 12px;
+    margin-bottom: 5px;
+    padding: 9px 10px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+  }
+
+  .panel-right .barcode-preview-wrap {
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.06);
+  }
+
+  /* 10. Floating Pill Toast Above Bottom Navigation Bar */
   .toast-container {
-    bottom: 66px;
-    left: 10px;
-    right: 10px;
+    bottom: 72px;
+    left: 12px;
+    right: 12px;
     align-items: stretch;
   }
   .toast {
     max-width: none;
-    font-size: 12px;
-    padding: 9px 12px;
+    font-size: 12.5px;
+    padding: 11px 14px;
+    border-radius: 14px;
+    box-shadow: 0 10px 25px rgba(15, 23, 42, 0.35);
   }
 
-  /* 11. Full-Screen Mobile Modals & Smooth Horizontal Table Scroll */
+  /* 11. Rounded Bottom-Sheet Mobile Modals & Smooth Table Scroll */
   .modal-backdrop {
     padding: 0;
     align-items: flex-end;
+    backdrop-filter: blur(3px);
+    -webkit-backdrop-filter: blur(3px);
   }
 
   .modal-box {
     max-width: 100% !important;
     width: 100%;
     max-height: 92dvh !important;
-    border-radius: 14px 14px 0 0;
+    border-radius: 22px 22px 0 0;
+    animation: mobSheetUp 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .modal-header {
+    padding: 13px 16px;
+  }
+
+  .modal-footer .btn {
+    min-height: 42px;
+    border-radius: 12px;
   }
 
   .crate-table-wrap {

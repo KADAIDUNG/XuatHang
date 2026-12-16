@@ -39,6 +39,7 @@
 
     <div id="mobDrawerBackdrop" class="mob-drawer-backdrop"></div>
     <div id="headerActionsDrawer" class="header-actions">
+      <div class="mob-sheet-grabber show-on-mob-only"></div>
       <div class="mob-drawer-header show-on-mob-only">
         <strong>🛠️ Công Cụ Xuất Hàng & Đồng Bộ</strong>
         <button id="btnCloseMobileMenu" class="btn btn-outline btn-sm">✕ Đóng</button>
@@ -401,28 +402,30 @@
           </p>
         </div>
 
-        <!-- PHOTO GALLERY FOR CURRENT FOLDER (WITH MULTI-SELECT & DRAG-DROP) -->
-        <div class="section-subtitle" style="flex-wrap:wrap;gap:6px">
-          <span id="galleryTitleText">🖼️ Ảnh đã lưu trong folder 0001 (0 ảnh)</span>
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-            <button type="button" id="btnPickMultiFromGallery" class="btn btn-outline btn-sm" title="Chọn nhiều ảnh từ máy cùng lúc">🖼️ + Chọn nhiều ảnh</button>
-            <button type="button" id="btnSelectAllPhotos" class="btn btn-outline btn-sm" style="display:none" title="Tích chọn hoặc bỏ chọn tất cả ảnh trong folder này">☑️ Chọn tất cả</button>
+        <!-- PHOTO GALLERY CARD FOR CURRENT FOLDER (WITH MULTI-SELECT & DRAG-DROP) -->
+        <div class="gallery-card-wrap">
+          <div class="section-subtitle" style="flex-wrap:wrap;gap:6px">
+            <span id="galleryTitleText">🖼️ Ảnh đã lưu trong folder 0001 (0 ảnh)</span>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <button type="button" id="btnPickMultiFromGallery" class="btn btn-outline btn-sm" title="Chọn nhiều ảnh từ máy cùng lúc">🖼️ + Chọn nhiều ảnh</button>
+              <button type="button" id="btnSelectAllPhotos" class="btn btn-outline btn-sm" style="display:none" title="Tích chọn hoặc bỏ chọn tất cả ảnh trong folder này">☑️ Chọn tất cả</button>
+            </div>
           </div>
-        </div>
 
-        <!-- MULTI-PHOTO BATCH ACTION BAR (Appears when >=1 photo is checked in gallery) -->
-        <div id="galleryBatchBar" class="gallery-batch-bar" style="display:none">
-          <strong id="gallerySelCountText" style="color:#0369a1;font-size:12.5px">☑️ Đã chọn 0 ảnh</strong>
-          <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
-            <button type="button" id="btnBatchRotatePhotos" class="btn btn-outline btn-sm">↻ Xoay 90°</button>
-            <button type="button" id="btnBatchDownloadPhotos" class="btn btn-outline btn-sm">⬇️ Tải xuống</button>
-            <button type="button" id="btnBatchMovePhotos" class="btn btn-outline btn-sm">📁➡️ Chuyển sang VT khác</button>
-            <button type="button" id="btnBatchDeletePhotos" class="btn btn-danger-outline btn-sm">🗑️ Xóa ảnh chọn</button>
-            <button type="button" id="btnBatchClearSel" class="btn btn-outline btn-sm">✕ Bỏ chọn</button>
+          <!-- MULTI-PHOTO BATCH ACTION BAR (Appears when >=1 photo is checked in gallery) -->
+          <div id="galleryBatchBar" class="gallery-batch-bar" style="display:none">
+            <strong id="gallerySelCountText" style="color:#0369a1;font-size:12.5px">☑️ Đã chọn 0 ảnh</strong>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;align-items:center">
+              <button type="button" id="btnBatchRotatePhotos" class="btn btn-outline btn-sm">↻ Xoay 90°</button>
+              <button type="button" id="btnBatchDownloadPhotos" class="btn btn-outline btn-sm">⬇️ Tải xuống</button>
+              <button type="button" id="btnBatchMovePhotos" class="btn btn-outline btn-sm">📁➡️ Chuyển sang VT khác</button>
+              <button type="button" id="btnBatchDeletePhotos" class="btn btn-danger-outline btn-sm">🗑️ Xóa ảnh chọn</button>
+              <button type="button" id="btnBatchClearSel" class="btn btn-outline btn-sm">✕ Bỏ chọn</button>
+            </div>
           </div>
-        </div>
 
-        <div id="photoGalleryGrid" class="photo-grid"></div>
+          <div id="photoGalleryGrid" class="photo-grid"></div>
+        </div>
       </div>
     </section>
 

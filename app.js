@@ -1044,7 +1044,7 @@
     if (state.mediaStream) {
       btn.innerHTML = `📸 BẤM CHỤP NGAY <span class="kbd-hint">[Space]</span>`;
     } else {
-      btn.innerHTML = `📷 BẬT CAM CHỤP TRỰC TIẾP <span class="kbd-hint">[Space]</span>`;
+      btn.innerHTML = `📸 MỞ CAMERA TOÀN MÀN HÌNH <span class="kbd-hint">[Space]</span>`;
     }
   }
 
@@ -5147,6 +5147,27 @@
       $("inpFolderId").value = item.folderId;
       $("inpFolderId").classList.remove("input-error");
       $("folderIdWarn").style.display = "none";
+    });
+
+    // Smart 1-Tap Focus Auto-Select for effortless mobile typing (no need to backspace "Vật tư 0001" or "1"!)
+    ["inpItemActualQty", "inpItemQty", "inpItemUnit"].forEach((fid) => {
+      const el = $(fid);
+      if (el) {
+        el.addEventListener("focus", () => {
+          setTimeout(() => { try { el.select(); } catch (_) {} }, 20);
+        });
+      }
+    });
+
+    ["inpItemName", "inpFsItemName"].forEach((nid) => {
+      const el = $(nid);
+      if (el) {
+        el.addEventListener("focus", () => {
+          if (/^Vật tư\s+\d+$/i.test(String(el.value || "").trim())) {
+            setTimeout(() => { try { el.select(); } catch (_) {} }, 20);
+          }
+        });
+      }
     });
 
     // Other Form Inputs
