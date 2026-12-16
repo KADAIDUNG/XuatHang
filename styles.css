@@ -986,7 +986,7 @@ body {
 .qc-btn.active-ok { background: var(--success); color: #fff; }
 .qc-btn.active-issue { background: var(--danger); color: #fff; }
 
-/* Camera Stage */
+/* Camera Stage & Fullscreen Live Camera Mode */
 .camera-card {
   background: #0f172a;
   border-radius: 10px;
@@ -994,6 +994,195 @@ body {
   color: #fff;
   margin-bottom: 12px;
   border: 1px solid #334155;
+}
+
+.fs-cam-quickbar,
+.fs-thumb-btn {
+  display: none;
+}
+
+.camera-card.cam-fullscreen {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100dvh;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  border: none !important;
+  z-index: 1700;
+  display: flex;
+  flex-direction: column;
+  background: #000000;
+}
+
+.camera-card.cam-fullscreen .camera-topbar {
+  background: rgba(2, 6, 23, 0.82);
+  backdrop-filter: blur(8px);
+  padding: calc(8px + env(safe-area-inset-top, 0px)) 12px 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+  z-index: 6;
+}
+
+.camera-card.cam-fullscreen .fs-cam-quickbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: rgba(15, 23, 42, 0.78);
+  backdrop-filter: blur(6px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+  z-index: 6;
+}
+
+.fs-item-nav {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex: 1;
+  min-width: 0;
+}
+
+.fs-folder-badge {
+  background: #0284c7;
+  color: #fff;
+  font-family: Consolas, monospace;
+  font-weight: 800;
+  font-size: 12.5px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  flex-shrink: 0;
+}
+
+.fs-name-input {
+  flex: 1;
+  min-width: 0;
+  background: rgba(255, 255, 255, 0.1);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 4px 8px;
+  outline: none;
+}
+.fs-name-input:focus {
+  background: rgba(15, 23, 42, 0.95);
+  border-color: #38bdf8;
+}
+
+.fs-qty-nav {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.fs-qty-text {
+  font-size: 13px;
+  font-weight: 800;
+  color: #fde047;
+  min-width: 48px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.fs-mini-btn {
+  background: rgba(51, 65, 85, 0.88);
+  color: #f8fafc;
+  border: 1px solid rgba(148, 163, 184, 0.35);
+  border-radius: 6px;
+  min-width: 32px;
+  height: 32px;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+}
+.fs-mini-btn:active {
+  background: #0284c7;
+}
+
+.camera-card.cam-fullscreen .camera-viewport {
+  flex: 1;
+  height: auto !important;
+  min-height: 0;
+  background: #000;
+}
+
+.camera-card.cam-fullscreen .camera-viewport video {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.camera-card.cam-fullscreen .timemark-hud {
+  left: 14px;
+  bottom: 14px;
+  max-width: 560px;
+}
+
+.camera-card.cam-fullscreen .tm-muted {
+  display: block !important;
+}
+
+.camera-card.cam-fullscreen .camera-controls {
+  background: rgba(2, 6, 23, 0.88);
+  backdrop-filter: blur(10px);
+  padding: 10px 14px calc(12px + env(safe-area-inset-bottom, 0px));
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  flex-shrink: 0;
+  z-index: 6;
+}
+
+.camera-card.cam-fullscreen .fs-hide-path {
+  display: none !important;
+}
+
+.camera-card.cam-fullscreen .fs-thumb-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  width: 48px;
+  height: 48px;
+  border-radius: 10px;
+  border: 2px solid rgba(255, 255, 255, 0.75);
+  background: #1e293b;
+  overflow: visible;
+  cursor: pointer;
+  padding: 0;
+  flex-shrink: 0;
+}
+
+.fs-thumb-btn img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 8px;
+}
+
+.fs-thumb-count {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  background: #16a34a;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 900;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 99px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #fff;
 }
 
 .camera-topbar {
@@ -1588,7 +1777,7 @@ body {
   display: none;
   align-items: center;
   justify-content: center;
-  z-index: 1000;
+  z-index: 1850;
   padding: 16px;
 }
 .modal-backdrop.open {
@@ -1741,7 +1930,7 @@ body {
   position: fixed;
   right: 16px;
   bottom: 16px;
-  z-index: 2000;
+  z-index: 2100;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1764,12 +1953,12 @@ body {
 .lightbox {
   position: fixed;
   inset: 0;
-  background: rgba(2, 6, 23, 0.9);
+  background: rgba(2, 6, 23, 0.92);
   display: none;
   align-items: center;
   justify-content: center;
   flex-direction: column;
-  z-index: 1500;
+  z-index: 1950;
   padding: 20px;
 }
 .lightbox.open { display: flex; }
@@ -2135,8 +2324,57 @@ body {
     height: 255px;
   }
 
-  .camera-viewport.streaming video {
+  .camera-viewport.streaming video,
+  .camera-card.cam-fullscreen .camera-viewport video {
     object-fit: cover;
+  }
+
+  .camera-card.cam-fullscreen .fs-cam-quickbar {
+    flex-wrap: nowrap;
+    padding: 5px 8px;
+    gap: 6px;
+  }
+
+  .camera-card.cam-fullscreen .fs-name-input {
+    font-size: 16px !important;
+    min-height: 34px;
+    padding: 3px 7px;
+  }
+
+  .camera-card.cam-fullscreen .camera-controls {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 10px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .camera-card.cam-fullscreen .cam-action-btns {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .camera-card.cam-fullscreen .cam-action-btns label.cam-sub-btn {
+    display: none;
+  }
+
+  .camera-card.cam-fullscreen #btnCapturePhoto {
+    grid-column: 1 / 2;
+    order: 1;
+    min-height: 52px;
+    font-size: 16px;
+    border-radius: 99px;
+  }
+
+  .camera-card.cam-fullscreen #btnAddAndCapture {
+    grid-column: 2 / 3;
+    order: 2;
+    min-height: 52px;
+    padding: 0 14px;
+    font-size: 13px;
+    border-radius: 12px;
   }
 
   .timemark-hud {

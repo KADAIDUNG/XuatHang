@@ -201,16 +201,21 @@
       </div>
 
       <div class="panel-body">
-        <!-- CAMERA STAGE -->
-        <div class="camera-card">
+        <!-- CAMERA STAGE (AUTO EXPANDS TO FULLSCREEN WHEN LIVE CAM IS ACTIVE) -->
+        <div id="cameraCard" class="camera-card">
           <div class="camera-topbar">
-            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
-              <button id="btnToggleCamera" class="btn btn-primary btn-sm">📷 Bật Cam</button>
-              <select id="cameraDeviceSelect" class="header-select" style="max-width:140px;display:none"></select>
-              <button id="btnSwitchFacing" class="btn btn-dark btn-sm" style="display:none" title="Đổi camera trước/sau">🔄</button>
-              <button id="btnToggleTorch" class="btn btn-dark btn-sm" style="display:none" title="Bật/Tắt đèn Flash điện thoại trong góc kho tối">🔦 Flash</button>
-              <button id="btnScanBarcodeCam" class="btn btn-dark btn-sm" title="Quét Mã vạch / QR Chuyến xe để xem đầy đủ danh sách vật tư & ảnh (hoặc quét mã vật tư lẻ)">🔍 Quét Mã</button>
-              <button id="btnToggleCamOptsMob" class="btn btn-dark btn-sm show-on-mob-only" title="Ẩn/Hiện tùy chọn Timemark & Giọng đọc">⚙️ Tùy chọn</button>
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;width:100%;justify-content:space-between">
+              <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+                <button id="btnToggleCamera" class="btn btn-primary btn-sm">📷 Bật Cam</button>
+                <select id="cameraDeviceSelect" class="header-select" style="max-width:140px;display:none"></select>
+                <button id="btnSwitchFacing" class="btn btn-dark btn-sm" style="display:none" title="Đổi camera trước/sau">🔄</button>
+                <button id="btnToggleTorch" class="btn btn-dark btn-sm" style="display:none" title="Bật/Tắt đèn Flash điện thoại trong góc kho tối">🔦 Flash</button>
+                <button id="btnScanBarcodeCam" class="btn btn-dark btn-sm" title="Quét Mã vạch / QR Chuyến xe để xem đầy đủ danh sách vật tư & ảnh (hoặc quét mã vật tư lẻ)">🔍 Quét Mã</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px">
+                <button id="btnToggleCamOptsMob" class="btn btn-dark btn-sm show-on-mob-only" title="Ẩn/Hiện tùy chọn Timemark & Giọng đọc">⚙️</button>
+                <button id="btnToggleCamFullscreen" type="button" class="btn btn-dark btn-sm" style="display:none" title="Thu nhỏ / Mở rộng toàn màn hình">🗗 Thu nhỏ</button>
+              </div>
             </div>
             <div id="cameraTogglesBar" class="camera-toggles">
               <div class="loc-mini-box" title="Địa điểm / Kho xuất in trên dấu Timemark">
@@ -230,6 +235,21 @@
               <label class="toggle-label" title="Phát tiếng Bíp xác nhận đã chụp & lưu thành công">
                 <input type="checkbox" id="chkBeep" checked /> Bíp
               </label>
+            </div>
+          </div>
+
+          <!-- FULLSCREEN-ONLY FLOATING ITEM & QUANTITY BAR (Switch items, rename, or +/- Qty without leaving Fullscreen Cam!) -->
+          <div id="fsCamQuickBar" class="fs-cam-quickbar">
+            <div class="fs-item-nav">
+              <button type="button" id="btnFsPrevItem" class="fs-mini-btn" title="Vật tư trước">◀</button>
+              <span id="fsFolderBadge" class="fs-folder-badge">#0001</span>
+              <input id="inpFsItemName" type="text" class="fs-name-input" placeholder="Tên vật tư..." title="Chạm để sửa nhanh tên vật tư ngay trên Camera" />
+              <button type="button" id="btnFsNextItem" class="fs-mini-btn" title="Vật tư tiếp theo">▶</button>
+            </div>
+            <div class="fs-qty-nav">
+              <button type="button" id="btnFsQtyMinus" class="fs-mini-btn">−</button>
+              <span id="fsQtyDisplay" class="fs-qty-text">1 cái</span>
+              <button type="button" id="btnFsQtyPlus" class="fs-mini-btn">+</button>
             </div>
           </div>
 
@@ -261,7 +281,12 @@
           </div>
 
           <div class="camera-controls">
-            <div class="hide-on-mob" style="font-size:11.5px;color:#94a3b8" id="targetSavePathHint">
+            <button type="button" id="fsCamThumbBtn" class="fs-thumb-btn" title="Xem ảnh vừa chụp trong folder này">
+              <img id="fsCamThumbImg" src="" alt="" style="display:none" />
+              <span id="fsCamThumbEmpty">🖼️</span>
+              <span id="fsCamThumbCount" class="fs-thumb-count">0</span>
+            </button>
+            <div class="hide-on-mob fs-hide-path" style="font-size:11.5px;color:#94a3b8" id="targetSavePathHint">
               Lưu vào: <strong style="color:#e2e8f0;font-family:Consolas,monospace">.../0001/anh_01.jpg</strong>
             </div>
             <div class="cam-action-btns">

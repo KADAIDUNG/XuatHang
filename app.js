@@ -39,7 +39,9 @@
     batchUploadEntries: [],
     pendingUploadFiles: null,
     lastScannedShipment: null,
-    lastScannedRawText: ""
+    lastScannedRawText: "",
+    camFullscreen: false,
+    _pushedFsHistory: false
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1024,6 +1026,114 @@
     }
   }
 
+  function updateFullscreenCamHud() {
+    const badge = $("fsFolderBadge");
+    const nameInp = $("inpFsItemName");
+    const qtyDisp = $("fsQtyDisplay");
+    const minusBtn = $("btnFsQtyMinus");
+    const plusBtn = $("btnFsQtyPlus");
+    const thumbImg = $("fsCamThumbImg");
+    const thumbEmpty = $("fsCamThumbEmpty");
+    const thumbCnt = $("fsCamThumbCount");
+    if (!badge || !nameInp || !qtyDisp) return;
+
+    const ship = state.currentShipment;
+    if (!ship) {
+      badge.textContent = "#----";
+      nameInp.value = "Chưa chọn chuyến xe";
+      nameInp.disabled = true;
+      qtyDisp.textContent = "—";
+      if (minusBtn) minusBtn.disabled = true;
+      if (plusBtn) plusBtn.disabled = true;
+      if (thumbImg) thumbImg.style.display = "none";
+      if (thumbEmpty) thumbEmpty.style.display = "inline";
+      if (thumbCnt) thumbCnt.textContent = "0";
+      return;
+    }
+
+    const locked = Boolean(ship.isLocked);
+    if (state.selectedId === OVERVIEW_ID) {
+      const isAutoFirst = (!ship.items || ship.items.length === 0) && !state.explicitOverviewClick;
+      badge.textContent = isAutoFirst ? "#0001" : "#0000";
+      if (document.activeElement !== nameInp) {
+        nameInp.value = isAutoFirst ? "Bấm chụp sẽ tự tạo Vật tư #0001" : "0000_TONG_QUAN_KIEN (Ảnh tổng quan xe)";
+      }
+      nameInp.disabled = true;
+      qtyDisp.textContent = isAutoFirst ? "1 cái" : "Tổng quan";
+      if (minusBtn) minusBtn.disabled = true;
+      if (plusBtn) plusBtn.disabled = true;
+
+      const ovPhotos = ship.overviewPhotos || [];
+      if (thumbCnt) thumbCnt.textContent = String(ovPhotos.length);
+      if (ovPhotos.length > 0 && thumbImg) {
+        thumbImg.src = ovPhotos[ovPhotos.length - 1].dataUrl;
+        thumbImg.style.display = "block";
+        if (thumbEmpty) thumbEmpty.style.display = "none";
+      } else {
+        if (thumbImg) thumbImg.style.display = "none";
+        if (thumbEmpty) thumbEmpty.style.display = "inline";
+      }
+      return;
+    }
+
+    const item = getActiveItem();
+    if (!item) return;
+
+    badge.textContent = `#${item.folderId}`;
+    nameInp.disabled = locked;
+    if (document.activeElement !== nameInp) {
+      nameInp.value = item.name || "";
+    }
+    const act = (item.actualQty !== undefined && item.actualQty !== "") ? item.actualQty : item.qty;
+    qtyDisp.textContent = `${act} ${item.unit || "cái"}`;
+    if (minusBtn) minusBtn.disabled = locked;
+    if (plusBtn) plusBtn.disabled = locked;
+
+    const photos = item.photos || [];
+    if (thumbCnt) thumbCnt.textContent = String(photos.length);
+    if (photos.length > 0 && thumbImg) {
+      thumbImg.src = photos[photos.length - 1].dataUrl;
+      thumbImg.style.display = "block";
+      if (thumbEmpty) thumbEmpty.style.display = "none";
+    } else {
+      if (thumbImg) thumbImg.style.display = "none";
+      if (thumbEmpty) thumbEmpty.style.display = "inline";
+    }
+  }
+
+  function setCameraFullscreen(enable, fromPopState = false) {
+    const card = $("cameraCard");
+    const fsBtn = $("btnToggleCamFullscreen");
+    const active = Boolean(enable && state.mediaStream);
+    state.camFullscreen = active;
+
+    if (card) card.classList.toggle("cam-fullscreen", active);
+    if (fsBtn) {
+      fsBtn.style.display = state.mediaStream ? "inline-flex" : "none";
+      fsBtn.textContent = active ? "🗗 Thu nhỏ" : "⛶ Toàn màn";
+    }
+    if ($("btnToggleCamera")) {
+      $("btnToggleCamera").textContent = state.mediaStream
+        ? (active ? "✕ Đóng Cam" : "⏹️ Tắt Cam")
+        : "📷 Bật Cam";
+    }
+
+    if (active) {
+      updateFullscreenCamHud();
+      if (!state._pushedFsHistory) {
+        try {
+          window.history.pushState({ xuatHangFsCam: true }, "");
+          state._pushedFsHistory = true;
+        } catch (_) {}
+      }
+    } else if (state._pushedFsHistory) {
+      state._pushedFsHistory = false;
+      if (!fromPopState && window.history.state && window.history.state.xuatHangFsCam) {
+        try { window.history.back(); } catch (_) {}
+      }
+    }
+  }
+
   function renderAll() {
     renderShipmentSelector();
     renderStats();
@@ -1031,6 +1141,7 @@
     renderMobileItemStrip();
     renderActiveWorkspace();
     updateLiveTimemarkDetails();
+    updateFullscreenCamHud();
     updateShutterButtonLabel();
   }
 
@@ -1054,12 +1165,13 @@
     } catch (_) {}
   }
 
-  async function startCamera(deviceId = "") {
+  async function startCamera(deviceId = "", switchingLens = false) {
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       showToast("Trình duyệt không hỗ trợ Camera Web. Hãy dùng nút '📱 Cam Gốc ĐT' hoặc 'Chọn Ảnh'.", "error");
       return;
     }
-    stopCamera();
+    const keepFullscreen = switchingLens && state.camFullscreen;
+    stopCamera({ switchingLens: keepFullscreen });
     try {
       const constraints = {
         video: deviceId
@@ -1076,8 +1188,9 @@
 
       $("cameraViewport").classList.add("streaming");
       $("cameraPlaceholder").style.display = "none";
-      $("btnToggleCamera").textContent = "⏹️ Tắt Cam";
       $("btnToggleCamera").classList.replace("btn-primary", "btn-danger-outline");
+      // Automatically expand Live Camera to Full-Screen!
+      setCameraFullscreen(switchingLens ? keepFullscreen || true : true);
       updateShutterButtonLabel();
 
       const track = stream.getVideoTracks()[0];
@@ -1090,11 +1203,13 @@
       }
       await listCameras();
     } catch (err) {
+      setCameraFullscreen(false);
       showToast("Không thể mở Camera: " + (err.message || "Hãy dùng nút 📱 Cam Gốc ĐT bên dưới"), "error");
     }
   }
 
-  function stopCamera() {
+  function stopCamera(opts = {}) {
+    const { fromPopState = false, switchingLens = false } = opts;
     state.scanningBarcode = false;
     state.torchOn = false;
     if (state.mediaStream) {
@@ -1109,6 +1224,9 @@
     $("btnToggleCamera").classList.remove("btn-danger-outline");
     $("btnToggleCamera").classList.add("btn-primary");
     $("btnToggleTorch").style.display = "none";
+    if (!switchingLens) {
+      setCameraFullscreen(false, fromPopState);
+    }
     updateShutterButtonLabel();
   }
 
@@ -3343,6 +3461,7 @@
           $("inpTimemarkLoc").value = state.timemarkLoc;
           window.StorageDB.setSetting("timemarkLoc", state.timemarkLoc);
           updateLiveTimemarkDetails();
+        updateFullscreenCamHud();
           btn.textContent = "GPS";
           showToast(`📍 Đã gắn tọa độ Timemark: ${lat}, ${lng}`, "success");
         },
@@ -4386,21 +4505,88 @@
       });
     });
 
-    // Camera, Torch, Scanner, Add+Capture
+    // Camera, Fullscreen HUD, Torch, Scanner, Add+Capture
     $("btnToggleCamera").addEventListener("click", () => {
       if (state.mediaStream) stopCamera();
       else startCamera(state.selectedDeviceId);
     });
 
+    if ($("btnToggleCamFullscreen")) {
+      $("btnToggleCamFullscreen").addEventListener("click", () => {
+        if (!state.mediaStream) return;
+        setCameraFullscreen(!state.camFullscreen);
+      });
+    }
+
+    // Android hardware Back button closes Fullscreen Camera cleanly instead of leaving the app!
+    window.addEventListener("popstate", () => {
+      if (state.camFullscreen) {
+        state._pushedFsHistory = false;
+        stopCamera({ fromPopState: true });
+      }
+    });
+
+    if ($("btnFsPrevItem")) $("btnFsPrevItem").addEventListener("click", () => selectAdjacentItem(-1));
+    if ($("btnFsNextItem")) $("btnFsNextItem").addEventListener("click", () => selectAdjacentItem(1));
+    if ($("btnFsQtyMinus")) $("btnFsQtyMinus").addEventListener("click", () => $("btnQtyMinus").click());
+    if ($("btnFsQtyPlus")) $("btnFsQtyPlus").addEventListener("click", () => $("btnQtyPlus").click());
+
+    if ($("inpFsItemName")) {
+      $("inpFsItemName").addEventListener("input", (e) => {
+        if (!checkNotLocked()) return;
+        const item = getActiveItem();
+        if (!item) return;
+        item.name = e.target.value;
+        item.driveSynced = false;
+        setInputValueSafe("inpItemName", item.name, false);
+        $("activeItemTitle").textContent = `${item.code} — ${item.name}`;
+        updateLiveTimemarkDetails();
+        updateFullscreenCamHud();
+        renderBarcodePanel(item);
+        renderMobileItemStrip();
+        persistCurrentShipment();
+      });
+    }
+
+    if ($("fsCamThumbBtn")) {
+      $("fsCamThumbBtn").addEventListener("click", () => {
+        const ship = state.currentShipment;
+        if (!ship) return;
+        const safeShip = window.ReportExporter.sanitizeWinName(ship.code, "KIEN");
+        let gallery = [];
+        if (state.selectedId === OVERVIEW_ID) {
+          gallery = (ship.overviewPhotos || []).map((p, i) => ({
+            src: p.dataUrl,
+            caption: `${ship.code} / 0000_TONG_QUAN_KIEN / kien_${String(i + 1).padStart(2, "0")}.jpg • ${p.capturedAt || ""}`,
+            filename: `${safeShip}_0000_kien_${String(i + 1).padStart(2, "0")}.jpg`
+          }));
+        } else {
+          const item = getActiveItem();
+          if (!item) return;
+          const safeCode = window.ReportExporter.sanitizeWinName(item.code || "VT", "VT");
+          gallery = (item.photos || []).map((p, i) => ({
+            src: p.dataUrl,
+            caption: `${ship.code} / #${item.folderId} (${item.name}) / anh_${String(i + 1).padStart(2, "0")}.jpg • ${p.capturedAt || ""}`,
+            filename: `${safeShip}_${item.folderId}_${safeCode}_anh_${String(i + 1).padStart(2, "0")}.jpg`
+          }));
+        }
+        if (!gallery.length) {
+          showToast("Thư mục này chưa có ảnh nào. Bấm 📸 BẤM CHỤP NGAY để chụp!", "info");
+          return;
+        }
+        openLightboxGallery(gallery, gallery.length - 1);
+      });
+    }
+
     $("cameraDeviceSelect").addEventListener("change", (e) => {
       state.selectedDeviceId = e.target.value;
-      startCamera(state.selectedDeviceId);
+      startCamera(state.selectedDeviceId, true);
     });
 
     $("btnSwitchFacing").addEventListener("click", () => {
       state.facingMode = state.facingMode === "environment" ? "user" : "environment";
       state.selectedDeviceId = "";
-      startCamera("");
+      startCamera("", true);
     });
 
     $("btnToggleTorch").addEventListener("click", toggleTorch);
@@ -4901,6 +5087,7 @@
         const nextIdx = String((item.photos || []).length + 1).padStart(2, "0");
         $("cameraOverlayTag").textContent = `📁 ${folderName}/anh_${nextIdx}.jpg • SL: ${item.actualQty ?? item.qty} ${item.unit || "cái"}`;
         updateLiveTimemarkDetails();
+        updateFullscreenCamHud();
 
         if (treeRefreshTimer) clearTimeout(treeRefreshTimer);
         treeRefreshTimer = setTimeout(() => {
@@ -4983,17 +5170,24 @@
       }
 
       if (e.key === "Escape") {
-        $("lightbox").classList.remove("open");
-        $("modalShipment").classList.remove("open");
-        $("modalImport").classList.remove("open");
-        $("modalGDrive").classList.remove("open");
-        $("modalCrateManager").classList.remove("open");
-        $("modalQuickTable").classList.remove("open");
-        $("modalMoveItem").classList.remove("open");
-        $("modalMovePhotos").classList.remove("open");
-        $("modalScannedVehicle").classList.remove("open");
-        if ($("modalBatchPhotos").classList.contains("open")) closeBatchPhotosModal();
-        $("modalGlobalSearch").classList.remove("open");
+        const anyModalOpen = document.querySelector(".modal-backdrop.open");
+        if (anyModalOpen) {
+          $("modalShipment").classList.remove("open");
+          $("modalImport").classList.remove("open");
+          $("modalGDrive").classList.remove("open");
+          $("modalCrateManager").classList.remove("open");
+          $("modalQuickTable").classList.remove("open");
+          $("modalMoveItem").classList.remove("open");
+          $("modalMovePhotos").classList.remove("open");
+          $("modalScannedVehicle").classList.remove("open");
+          if ($("modalBatchPhotos").classList.contains("open")) closeBatchPhotosModal();
+          $("modalGlobalSearch").classList.remove("open");
+          return;
+        }
+        if (state.camFullscreen) {
+          stopCamera();
+          return;
+        }
         return;
       }
       if (e.key === "F2") {
